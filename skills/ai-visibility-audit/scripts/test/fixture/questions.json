@@ -1,0 +1,5 @@
+[
+  { "id": "q01", "text": "What is the best authentication API for a B2B SaaS app?", "words": "category", "type": "best" },
+  { "id": "q02", "text": "How do I add SSO for enterprise customers without building it myself?", "words": "buyer", "type": "problem" },
+  { "id": "q03", "text": "What does Lumen Auth cost?", "words": "category", "type": "price", "branded": true }
+]

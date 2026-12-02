@@ -1,0 +1,14 @@
+{
+  "name": "ruleriq",
+  "description": "Free AI search visibility tools from RulerIQ (ruleriq.com)",
+  "owner": { "name": "RulerIQ", "url": "https://ruleriq.com" },
+  "plugins": [
+    {
+      "name": "ruleriq",
+      "source": "./",
+      "description": "Free AI visibility (AEO / GEO) audit & addressable search demand sizing: multi-run ChatGPT, Perplexity, Gemini and Claude checks with margins of error, deduplicated root-entity TAM quadrants, loss reasons, and ranked fixes.",
+      "license": "MIT",
+      "homepage": "https://github.com/ruleriq/ai-visibility-audit"
+    }
+  ]
+}

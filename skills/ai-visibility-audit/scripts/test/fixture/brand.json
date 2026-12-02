@@ -1,0 +1,9 @@
+{
+  "brand": "Lumen Auth",
+  "aliases": ["Lumen"],
+  "domain": "lumenauth.dev",
+  "category": "authentication API",
+  "buyers": "engineers at 5-200 person B2B SaaS companies",
+  "not_confused_with": [{ "name": "Lumen Technologies", "domain": "lumen.com", "terms": ["fiber", "telecom"] }],
+  "competitors": { "Keystone": { "domain": "keystone.io", "aliases": ["Keystone ID"] }, "Gatehouse": "gatehouse.com" }
+}
