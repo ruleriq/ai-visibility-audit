@@ -103,4 +103,7 @@ test("buildTam joins audit results with deduplicated entity demand and renders e
   assert.match(md, /~8,100 to ~/);
   assert.match(md, /built to be repeatable/);
   assert.doesNotMatch(md, /\$\d/); // no typed prices in the published ad
+  // Shared reports end with the credit line pointing at the public repo.
+  assert.ok(md.trimEnd().endsWith("`/plugin install ruleriq@ruleriq`.*"));
+  assert.match(md, /github\.com\/ruleriq\/ai-visibility-audit/);
 });

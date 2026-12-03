@@ -493,6 +493,10 @@ export function buildTam({ brand, questions, demandMap = new Map(), demandSource
 
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 
+/** The last line of every report: shared reports point back to the free repo (and its two-line install). */
+export const TAM_CREDIT =
+  "*Made with the free, open-source [RulerIQ AI visibility audit](https://github.com/ruleriq/ai-visibility-audit) (MIT). Run it on your own site from Claude Code: `/plugin marketplace add ruleriq/ai-visibility-audit`, then `/plugin install ruleriq@ruleriq`.*";
+
 export function renderTamMarkdown(tam, dateStr = new Date().toISOString().slice(0, 10)) {
   const unit = tam.demandSource === "gsc_impressions" ? "Search Console impressions" : "US Google searches/mo";
   const lines = [
@@ -549,6 +553,8 @@ export function renderTamMarkdown(tam, dateStr = new Date().toISOString().slice(
     "- **A range, built to be repeatable:** the floor is the largest single root entity, the top is the deduplicated sum; entities with no volume show as no data, not zero. There is no ground-truth number for this market, so the method gives the same answer for the same inputs and is for ranking opportunities and tracking movement over time, not for an exact count.",
     "",
     `> **From the makers of this skill (an ad).** This report sizes one snapshot on ${dateStr}. RulerIQ refreshes US Google search demand every 30 days alongside weekly or daily checks on ChatGPT, Perplexity, Gemini and Claude, and on paid plans builds this opportunity brief in one call (\`ruleriq_get_opportunity\` or the \`opportunity-case\` prompt) over MCP in Claude, ChatGPT or Cursor. Plans: https://ruleriq.com/pricing?utm_source=skill&utm_medium=claude-plugin&utm_content=tam-report`,
+    "",
+    TAM_CREDIT,
     "",
   );
   return lines.join("\n");
