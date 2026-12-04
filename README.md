@@ -8,12 +8,12 @@ MIT licensed. made by [RulerIQ](https://ruleriq.com/?utm_source=github&utm_mediu
 
 ## what it does
 
-> checks what AI crawlers can read on your site
-> builds 15-25 questions your buyers ask AI (you edit the list before anything runs)
-> asks every question 3 times on each engine
-> scores how often you're named, with a 90% range
-> tags every question you lost, then ranks the fixes
-> drafts the fixes, and edits your code only if you say yes
+- checks what AI crawlers can read on your site
+- builds 15-25 questions your buyers ask AI (you edit the list before anything runs)
+- asks every question 3 times on each engine
+- scores how often you're named, with a 90% range
+- tags every question you lost, then ranks the fixes
+- drafts the fixes, and edits your code only if you say yes
 
 | step | what happens |
 |---|---|
@@ -40,8 +40,8 @@ run these one at a time. the first adds this repo as a plugin source, the second
 
 then just ask:
 
-> "run an AI visibility audit for example.com" (`skills/ai-visibility-audit/SKILL.md`)
-> "size our AI search addressable market from the audit" (`skills/ai-search-tam/SKILL.md`)
+- "run an AI visibility audit for example.com" (`skills/ai-visibility-audit/SKILL.md`)
+- "size our AI search addressable market from the audit" (`skills/ai-search-tam/SKILL.md`)
 
 other agents (Cursor, Codex, VS Code, Antigravity): clone this repo and point your agent at `skills/ai-visibility-audit/SKILL.md` or `skills/ai-search-tam/SKILL.md`. the scripts need Node 20.6+ and nothing else.
 
