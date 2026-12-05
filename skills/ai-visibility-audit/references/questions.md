@@ -31,6 +31,7 @@ Tag each question `"words": "category"` or `"words": "buyer"`:
 ## Rules
 
 - Never name the brand in a scored question. "Alternatives to <competitor>" and "<competitor> vs <competitor>" are fine.
+- Every buyer-words question still names who is asking: their role or setting ("our 10-person law firm", "my agency", "as a solo dentist"). Name the setting, never the category's product words, or the answer drifts into generic advice. Bad: "We run on Outlook, QuickBooks and shared folders, what should we switch to?" Good: "Our 10-person law firm runs on Outlook, QuickBooks and shared folders, what should we switch to?"
 - Up to 5 branded questions ("What does <brand> cost?", "Is <brand> good for <use>?"), marked `"branded": true`. They check facts; they never count toward the score.
 - One question, one intent. Not "best and cheapest auth for startups and enterprises".
 - Keep them as a person types them: short, a bit informal, no keyword stuffing.

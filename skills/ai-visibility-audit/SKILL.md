@@ -103,13 +103,25 @@ API answers are close to what buyers see in the apps, not identical: the apps ad
 
 ### B. Claude Code without keys: separate Claude runs
 
-A subagent is not a clean user: it inherits the user's CLAUDE.md and memory, which may name the brand. Run each question as a separate Claude process from an empty folder, three times:
+A subagent is not a clean user: it inherits the user's CLAUDE.md and memory, which may name the brand. `scripts/ask-claude.mjs` runs each question as a separate Claude process from an empty temporary folder, one at a time, and writes each reply to `audit/answers/claude/<id>-r<run>.md` before starting the next. It resumes where it left off and stops cleanly if the plan's limit is hit.
 
-```bash
-cd "$(mktemp -d)" && claude -p "<question> Answer as you would for someone asking this. Search the web if you normally would. End with the URLs you used."
-```
+1. Show the plan for the first pass first (no calls are made):
 
-Save each reply word for word to `audit/answers/claude/<id>-r1.md`, `-r2.md`, `-r3.md`. This uses the user's Claude plan (3 × the number of questions requests); say so first. Label this engine "Claude (agent with web search)". Never answer the questions yourself: you already know the brand.
+   ```bash
+   node <this skill's folder>/scripts/ask-claude.mjs audit --first 12 --runs 3
+   ```
+
+   Tell the user it uses their Claude plan, not an API key: the script prints how many requests the pass needs, and a Pro plan can hit its 5-hour limit around 40–80 requests.
+2. Make the first pass the **12 questions closest to buying**. If `questions.json` isn't already ordered that way, put them first or pass their ids with `--ids`. Wait for a yes, then run it with `--yes`:
+
+   ```bash
+   node <this skill's folder>/scripts/ask-claude.mjs audit --first 12 --runs 3 --yes
+   ```
+
+   Score it, show the result, then offer the rest. To continue with the remaining questions, run the same command without `--first 12`.
+3. If it stops at the limit, tell the user when it resets; the same command continues later. Never write answers by hand or from your own knowledge to fill gaps.
+
+Label this engine "Claude (agent with web search)". Never answer the questions yourself: you already know the brand.
 
 ### C. By hand, in the apps (free, slowest)
 
