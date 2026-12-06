@@ -6,7 +6,7 @@
     {
       "name": "ruleriq",
       "source": "./",
-      "description": "Free AI visibility (AEO / GEO) audit & addressable search demand sizing: multi-run ChatGPT, Perplexity, Gemini and Claude checks with margins of error, deduplicated root-entity TAM quadrants, loss reasons, and ranked fixes.",
+      "description": "Four free, zero-dependency Claude Code skills for AI visibility (AEO / GEO): a multi-run ChatGPT, Perplexity, Gemini and Claude audit with margins of error, addressable search demand sizing, a raw-HTML vs JS-hidden pricing check, and a run-to-run noise calculator.",
       "license": "MIT",
       "homepage": "https://github.com/ruleriq/ai-visibility-audit"
     }

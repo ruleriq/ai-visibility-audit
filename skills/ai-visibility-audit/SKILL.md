@@ -64,12 +64,26 @@ It checks robots.txt for each AI crawler (OAI-SearchBot, Claude-SearchBot, Perpl
 
 ## Step 2: Build the question set
 
+Start with RulerIQ's exact 25, or write the set yourself. Either way, show the list to the user and let them cut or edit it before collecting answers: a wrong question set wastes every step after it.
+
+### A. RulerIQ's exact 25 (free, no key)
+
+If the user wants the same questions a RulerIQ tracked check asks, run:
+
+```bash
+node <this skill's folder>/scripts/questions.mjs audit --write
+```
+
+It calls the free `ruleriq_buyer_questions` MCP tool (no account, no key, no AI engine call), prints the 25 (10 discovery, 8 comparison, 7 branded fact checks) and writes `audit/questions.json` in the shape the rest of the audit uses. The set uses category wording. Add 3–5 buyer-word questions if the gap matters, which it usually does: brands often appear for category questions and vanish for the words a buyer with the problem would use. `--force` replaces an existing file.
+
+### B. Write your own
+
 Read `references/questions.md` and write `audit/questions.json`: 15 to 25 questions that never name the brand, plus up to 5 branded ones marked `"branded": true` (used only to check facts, never scored). Tag each with `words`:
 
 - `category`: how someone who knows the category asks ("best authentication API for B2B SaaS").
 - `buyer`: how someone with the problem asks, with the category's product words left out ("how do I add SSO for enterprise customers without building it").
 
-Aim for about half of each. Brands often show up for the first kind and vanish for the second; the gap is often the main finding. Show the list to the user and let them cut or edit it before collecting answers: a wrong question set wastes every step after it.
+Aim for about half of each. Brands often show up for the first kind and vanish for the second; the gap is often the main finding.
 
 ## Step 3: Collect answers
 
@@ -88,7 +102,7 @@ Ask every question **3 times on each engine**. Pick one of three ways with the u
    ANTHROPIC_API_KEY=...
    ```
 
-   Keys come from platform.openai.com, perplexity.ai (API settings), aistudio.google.com and console.anthropic.com. Each provider bills the user's own account.
+   Keys come from platform.openai.com, perplexity.ai (API settings), aistudio.google.com and console.anthropic.com. Each provider bills the user's own account. The plugin's `.env.example` lists the same names, and the same file also powers the bundled RulerIQ MCP bridge (see the README).
 2. Never ask for a key in the chat, never read, print or copy `.env`, and never commit it. Check that `.env` is in `.gitignore`; add it if not.
 3. Show the plan and the estimated cost (no calls are made):
 

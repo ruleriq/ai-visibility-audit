@@ -1,10 +1,23 @@
 {
-"name": "ruleriq",
-"version": "0.2.4",
-"description": "Free AI visibility (AEO / GEO) audit & addressable search demand (TAM) sizing: check AI crawler readability, ask ChatGPT, Perplexity, Gemini and Claude 3 times per buyer question with a margin of error, deduplicate prompts into root search entities across four opportunity quadrants, and see what to fix first.",
-"author": { "name": "RulerIQ", "url": "https://ruleriq.com" },
-"homepage": "https://github.com/ruleriq/ai-visibility-audit",
-"repository": "https://github.com/ruleriq/ai-visibility-audit",
-"license": "MIT",
-"keywords": ["aeo", "geo", "ai-search", "ai-visibility", "chatgpt", "perplexity", "gemini", "claude", "seo"]
+  "name": "ruleriq",
+  "version": "0.4.0",
+  "description": "Four free, zero-dependency Claude Code skills for AI visibility (AEO / GEO): a multi-run ChatGPT, Perplexity, Gemini and Claude audit with margins of error, addressable search demand sizing, a raw-HTML vs JS-hidden pricing check, and a run-to-run noise calculator.",
+  "author": { "name": "RulerIQ", "url": "https://ruleriq.com" },
+  "homepage": "https://github.com/ruleriq/ai-visibility-audit",
+  "repository": "https://github.com/ruleriq/ai-visibility-audit",
+  "license": "MIT",
+  "keywords": [
+    "aeo",
+    "geo",
+    "ai-search",
+    "ai-visibility",
+    "chatgpt",
+    "perplexity",
+    "gemini",
+    "claude",
+    "seo",
+    "pricing",
+    "javascript",
+    "confidence-interval"
+  ]
 }
