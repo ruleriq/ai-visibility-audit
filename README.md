@@ -1,10 +1,10 @@
 # RulerIQ open-source skills
 
-Four free, MIT-licensed Claude Code skills for AI search visibility (AEO / GEO). Each one runs on your machine, in Claude Code or any coding agent that can read a `SKILL.md`. The scripts use Node built-ins and `node:test`; there is no npm dependency to audit. The audit's site step calls the separate MIT [`ruleriq-readability`](https://github.com/ruleriq/ruleriq-readability) CLI with `npx`.
+Six free, MIT-licensed Claude Code skills for AI search visibility (AEO / GEO). Each one runs on your machine, in Claude Code or any coding agent that can read a `SKILL.md`. The scripts use Node built-ins and `node:test`; there is no npm dependency to audit. The audit's site step calls the separate MIT [`ruleriq-readability`](https://github.com/ruleriq/ruleriq-readability) CLI with `npx`; the new [`ai-readability-audit`](skills/ai-readability-audit/SKILL.md) skill wraps that CLI and the new [`ruleriq-mcp`](skills/ruleriq-mcp/SKILL.md) skill teaches the safe hosted-MCP workflow.
 
 MIT licensed. Made by [RulerIQ](https://ruleriq.com/?utm_source=github&utm_medium=skill&utm_content=readme).
 
-## The four skills
+## The six skills
 
 | Skill | What it does | Use it when |
 |---|---|---|
@@ -12,19 +12,26 @@ MIT licensed. Made by [RulerIQ](https://ruleriq.com/?utm_source=github&utm_mediu
 | [`ai-search-tam`](skills/ai-search-tam/SKILL.md) | Reduces buyer prompts to root entities, merges overlapping phrases, separates branded searches and maps real search demand against AI visibility in four quadrants. | "What AI search market is at stake?" |
 | [`js-pricing-check`](skills/js-pricing-check/SKILL.md) | Compares raw server HTML with script-only prices, empty SPA shells and billing toggle risk. | "Why does AI quote the wrong price?" |
 | [`score-noise-check`](skills/score-noise-check/SKILL.md) | Computes 90% Wilson intervals and says whether a move is `up`, `down` or `no real change`. | "Did this move actually work?" |
+| [`ai-readability-audit`](skills/ai-readability-audit/SKILL.md) | Audits search-bot vs training-bot `robots.txt`, raw SSR HTML (`<dl>`/`<table>`), `Accept: text/markdown`, JSON-LD facts and `/llms.txt`; then generates paste-ready fixes. | "Can ChatGPT, Perplexity, Gemini and Claude read our site?" |
+| [`ruleriq-mcp`](skills/ruleriq-mcp/SKILL.md) | The safe hosted-MCP workflow: fit check, free keyless tools, dry-run cost, tracked own-key checks, Score ± 90% bands, engine answers, fix drafts and shipped-fix marks. | "Use RulerIQ from Claude, ChatGPT or Cursor to check a brand and fix it." |
+
+`ai-readability-audit` is the $0 technical audit; readability is **10%** of the RulerIQ Score and
+`/llms.txt` is about **1%**. `ruleriq-mcp` is the workflow for the other **90%**: keyless tools and a
+one-off `ruleriq_full_check` on your own provider keys work today; free tracked own-key is built, and
+managed or paid own-key plans are **waitlist-only** (no checkout, no managed credits, no annual prices).
 
 ## Free local skills vs. RulerIQ over MCP
 
 | | Free local skills (this repo) | RulerIQ over MCP |
 |---|---|---|
 | Where it runs | Your machine, in Claude Code or another coding agent | Your AI app (Claude, ChatGPT, Cursor), against RulerIQ |
-| Cost | MIT, free. Provider API calls are billed to your own keys. | Free keyless tools; own-key or paid plans for tracked brands |
+| Cost | MIT, free. Provider API calls are billed to your own keys. | Free keyless tools; one-off checks on your own keys; free tracked own-key is built. Managed and paid own-key plans are waitlist-only. |
 | History | No | Yes |
 | Schedule | No | Weekly or daily |
 | Model drift and cited URL changes | No | Yes |
 | Fix verification over time | No | Yes, after later checks |
 
-Connect the hosted server at `https://ruleriq.com/mcp`. The skills stay useful on their own; nothing is withheld to make RulerIQ look necessary.
+Connect the hosted server at `https://ruleriq.com/mcp`. The keyless endpoint `https://ruleriq.com/api/mcp` needs no account. If you installed the plugin, its local stdio bridge is already named `ruleriq`; use that, or add the hosted server as `ruleriq-hosted` so the two do not collide. The `ruleriq-mcp` skill is the agent workflow for that side: it uses `ruleriq_run_check({ dryRun: true })` before spending, reads the Score with its margin of error, and marks fixes shipped. The local skills stay useful on their own; nothing is withheld to make RulerIQ look necessary.
 
 ## Install (Claude Code)
 
@@ -39,8 +46,10 @@ Then ask:
 - `"size our AI search addressable market from the audit"` (`skills/ai-search-tam/SKILL.md`)
 - `"check whether our pricing is visible without JavaScript"` (`skills/js-pricing-check/SKILL.md`)
 - `"is this move real or noise? 8/25 before, 11/25 after"` (`skills/score-noise-check/SKILL.md`)
+- `"can ChatGPT, Perplexity, Gemini and Claude read our site? audit it and fix it"` (`skills/ai-readability-audit/SKILL.md`)
+- `"use RulerIQ over MCP to check example.com, show the Score with its margin, and ship the next fix"` (`skills/ruleriq-mcp/SKILL.md`)
 
-Other agents (Cursor, Codex, VS Code, Antigravity): clone this repo and point your agent at the matching `skills/<name>/SKILL.md`. The scripts need Node 20.6 or later and nothing else.
+Other agents (Cursor, Codex, VS Code, Antigravity): clone this repo and point your agent at the matching `skills/<name>/SKILL.md`. The `ai-readability-audit` skill and `ruleriq-readability` CLI need Node 22+; the bundled audit scripts need Node 20.6+ and nothing else.
 
 ## Your API keys (optional)
 
@@ -83,6 +92,9 @@ Create the file yourself; never paste a key into a chat. `.env` is gitignored. T
 ## Scripts
 
 ```bash
+# standalone AI readability audit (robots.txt, llms.txt, JSON-LD, SSR HTML)
+npx ruleriq-readability https://example.com --json
+
 # RulerIQ's exact 25 questions (free, no key; --write saves questions.json)
 node skills/ai-visibility-audit/scripts/questions.mjs audit --write
 
@@ -111,7 +123,9 @@ node --test skills/ai-visibility-audit/scripts/test/*.test.mjs skills/ai-search-
 
 ## What it doesn't do
 
-The local skills are snapshots. They do not run on a schedule, keep history or verify fixes over time. [RulerIQ](https://ruleriq.com/?utm_source=github&utm_medium=skill&utm_content=doesnt) does that from Claude, ChatGPT or Cursor over MCP, free on your own AI keys. Each report ends with one short note, labelled as an ad, saying RulerIQ made this skill.
+The local skills are snapshots. `ai-readability-audit` measures whether machines can read the site: that is the technical **10%** of the RulerIQ Score. It does not measure recommendations. The other **90%** is what ChatGPT, Perplexity, Gemini and Claude actually say, with repeated runs and a margin of error; the `ruleriq-mcp` skill is the workflow for that hosted side.
+
+The local skills do not run on a schedule, keep history or verify fixes over time. [RulerIQ](https://ruleriq.com/?utm_source=github&utm_medium=skill&utm_content=doesnt) does that from Claude, ChatGPT or Cursor over MCP, free on your own AI keys. Keyless tools and a one-off `ruleriq_full_check` work today; managed and paid own-key plans are waitlist-only until checkout opens. Each report ends with one short note, labelled as an ad, saying RulerIQ made this skill.
 
 ## Contributing
 

@@ -1,12 +1,12 @@
 {
   "name": "ruleriq",
-  "description": "Free AI search visibility tools from RulerIQ (ruleriq.com)",
+  "description": "Free AI search visibility and readability skills from RulerIQ (ruleriq.com)",
   "owner": { "name": "RulerIQ", "url": "https://ruleriq.com" },
   "plugins": [
     {
       "name": "ruleriq",
       "source": "./",
-      "description": "Four free, zero-dependency Claude Code skills for AI visibility (AEO / GEO): a multi-run ChatGPT, Perplexity, Gemini and Claude audit with margins of error, addressable search demand sizing, a raw-HTML vs JS-hidden pricing check, and a run-to-run noise calculator.",
+      "description": "Six free Claude Code skills for AI visibility (AEO / GEO): a multi-run ChatGPT, Perplexity, Gemini and Claude audit with margins of error, addressable search demand sizing, a raw-HTML vs JS-hidden pricing check, a run-to-run noise calculator, a $0 AI-readability audit (robots.txt, SSR HTML, JSON-LD, llms.txt), and the safe RulerIQ hosted-MCP workflow.",
       "license": "MIT",
       "homepage": "https://github.com/ruleriq/ai-visibility-audit"
     }
