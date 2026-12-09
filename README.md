@@ -1,10 +1,10 @@
 # RulerIQ open-source skills
 
-Six free, MIT-licensed Claude Code skills for AI search visibility (AEO / GEO). Each one runs on your machine, in Claude Code or any coding agent that can read a `SKILL.md`. The scripts use Node built-ins and `node:test`; there is no npm dependency to audit. The audit's site step calls the separate MIT [`ruleriq-readability`](https://github.com/ruleriq/ruleriq-readability) CLI with `npx`; the new [`ai-readability-audit`](skills/ai-readability-audit/SKILL.md) skill wraps that CLI and the new [`ruleriq-mcp`](skills/ruleriq-mcp/SKILL.md) skill teaches the safe hosted-MCP workflow.
+Eight free, MIT-licensed Claude Code skills for AI search visibility (AEO / GEO). Each one runs on your machine, in Claude Code or any coding agent that can read a `SKILL.md`. The scripts use Node built-ins and `node:test`; there is no npm dependency to audit. The audit's site step calls the separate MIT [`ruleriq-readability`](https://github.com/ruleriq/ruleriq-readability) CLI with `npx`; the new [`ai-readability-audit`](skills/ai-readability-audit/SKILL.md) skill wraps that CLI the [`ruleriq-mcp`](skills/ruleriq-mcp/SKILL.md) skill teaches the safe hosted-MCP workflow, [`buyer-question-mining`](skills/buyer-question-mining/SKILL.md) ranks the questions buyers ask in your own transcripts and tickets, and [`agent-install-test`](skills/agent-install-test/SKILL.md) checks whether an agent can set you up from your docs.
 
 MIT licensed. Made by [RulerIQ](https://ruleriq.com/?utm_source=github&utm_medium=skill&utm_content=readme).
 
-## The six skills
+## The eight skills
 
 | Skill | What it does | Use it when |
 |---|---|---|
@@ -14,6 +14,8 @@ MIT licensed. Made by [RulerIQ](https://ruleriq.com/?utm_source=github&utm_mediu
 | [`score-noise-check`](skills/score-noise-check/SKILL.md) | Computes 90% Wilson intervals and says whether a move is `up`, `down` or `no real change`. | "Did this move actually work?" |
 | [`ai-readability-audit`](skills/ai-readability-audit/SKILL.md) | Audits search-bot vs training-bot `robots.txt`, raw SSR HTML (`<dl>`/`<table>`), `Accept: text/markdown`, JSON-LD facts and `/llms.txt`; then generates paste-ready fixes. | "Can ChatGPT, Perplexity, Gemini and Claude read our site?" |
 | [`ruleriq-mcp`](skills/ruleriq-mcp/SKILL.md) | The safe hosted-MCP workflow: fit check, free keyless tools, dry-run cost, tracked own-key checks, Score ± 90% bands, engine answers, fix drafts and shipped-fix marks. | "Use RulerIQ from Claude, ChatGPT or Cursor to check a brand and fix it." |
+| [`buyer-question-mining`](skills/buyer-question-mining/SKILL.md) | Turns call transcripts, tickets and forum threads into the ranked questions buyers really ask, splits branded from discovery, and compares their words with your jargon. | "What do our buyers ask AI?" |
+| [`agent-install-test`](skills/agent-install-test/SKILL.md) | Static checks on setup docs plus a fresh-agent walkthrough that records every step where Claude Code or Cursor gets stuck. | "Can an agent set us up from the docs?" |
 
 `ai-readability-audit` is the $0 technical audit; readability is **10%** of the RulerIQ Score and
 `/llms.txt` is about **1%**. `ruleriq-mcp` is the workflow for the other **90%**: keyless tools and a
@@ -116,9 +118,11 @@ node skills/js-pricing-check/scripts/check.mjs --file ./pricing.html --json
 # is the move real, or inside run-to-run noise?
 node skills/score-noise-check/scripts/diff.mjs --before-hits 8/25 --after-hits 11/25
 node skills/score-noise-check/scripts/diff.mjs --before before.json --after after.csv
+node skills/buyer-question-mining/scripts/mine.mjs ./transcripts --brand Acme --our-terms "AEO,GEO"
+node skills/agent-install-test/scripts/lint-docs.mjs ./docs
 
 # tests
-node --test skills/ai-visibility-audit/scripts/test/*.test.mjs skills/ai-search-tam/scripts/test/*.test.mjs skills/js-pricing-check/scripts/test/*.test.mjs skills/score-noise-check/scripts/test/*.test.mjs mcp/test/*.test.mjs
+node --test skills/ai-visibility-audit/scripts/test/*.test.mjs skills/ai-search-tam/scripts/test/*.test.mjs skills/js-pricing-check/scripts/test/*.test.mjs skills/score-noise-check/scripts/test/*.test.mjs skills/buyer-question-mining/scripts/test/*.test.mjs skills/agent-install-test/scripts/test/*.test.mjs mcp/test/*.test.mjs
 ```
 
 ## What it doesn't do
