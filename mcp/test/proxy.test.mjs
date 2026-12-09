@@ -43,7 +43,7 @@ test("readSse ignores comments and keep-alives", async () => {
 });
 
 test("endpoint defaults to the hosted MCP and refuses plain http off localhost", () => {
-  assert.equal(resolveEndpoint({ argv: [], env: {} }), "https://ruleriq.com/api/mcp");
+  assert.equal(resolveEndpoint({ argv: [], env: {} }), "https://ruleriq.com/mcp");
   assert.equal(resolveEndpoint({ argv: ["--url", "http://127.0.0.1:9/mcp"], env: {} }), "http://127.0.0.1:9/mcp");
   assert.throws(() => resolveEndpoint({ argv: ["--url", "http://ruleriq.com/api/mcp"], env: {} }), /https/);
 });

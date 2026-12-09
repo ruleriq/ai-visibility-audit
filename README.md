@@ -31,7 +31,7 @@ managed or paid own-key plans are **waitlist-only** (no checkout, no managed cre
 | Model drift and cited URL changes | No | Yes |
 | Fix verification over time | No | Yes, after later checks |
 
-Connect the hosted server at `https://ruleriq.com/mcp`. The keyless endpoint `https://ruleriq.com/api/mcp` needs no account. If you installed the plugin, its local stdio bridge is already named `ruleriq`; use that, or add the hosted server as `ruleriq-hosted` so the two do not collide. The `ruleriq-mcp` skill is the agent workflow for that side: it uses `ruleriq_run_check({ dryRun: true })` before spending, reads the Score with its margin of error, and marks fixes shipped. The local skills stay useful on their own; nothing is withheld to make RulerIQ look necessary.
+Connect the hosted server at `https://ruleriq.com/mcp`. It needs no account for the free tools, the skill tools or checks on your own keys; your client asks you to sign in only to track a brand. The older `https://ruleriq.com/api/mcp` still works and never asks. If you installed the plugin, its local stdio bridge is already named `ruleriq`; use that, or add the hosted server as `ruleriq-hosted` so the two do not collide. The `ruleriq-mcp` skill is the agent workflow for that side: it uses `ruleriq_run_check({ dryRun: true })` before spending, reads the Score with its margin of error, and marks fixes shipped. The local skills stay useful on their own; nothing is withheld to make RulerIQ look necessary.
 
 ## Install (Claude Code)
 

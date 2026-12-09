@@ -261,8 +261,8 @@ Readability is **10%** of the RulerIQ Score (crawler access, text in HTML, struc
 `llms.txt`, basics). The other **90%** is what ChatGPT, Perplexity, Gemini and Claude actually say,
 measured with repeated runs and a **90% margin of error**.
 
-- Connect the hosted MCP server at **`https://ruleriq.com/mcp`** and sign in. Free keyless tools work
-  without an account; `ruleriq_full_check` runs a one-off four-engine check on the user's own provider
+- Connect the hosted MCP server at **`https://ruleriq.com/mcp`**. The free tools work without an account
+  (sign in is asked only to track a brand); `ruleriq_full_check` runs a one-off four-engine check on the user's own provider
   keys (provider fees apply, up to about $0.90, 3 checks per IP per day).
 - The free tracked own-key plan is 1 brand, weekly, 25 buyer questions on whichever engines the user
   has keys for, with a Score and a margin of error. Managed plans are waitlist-only today.

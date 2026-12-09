@@ -3,10 +3,10 @@
 //
 // The hosted RulerIQ MCP is a remote Streamable HTTP server, so it can never read a key file on the
 // user's computer. This bridge runs locally, reads the user's .env, and forwards each JSON-RPC call
-// to https://ruleriq.com/api/mcp with the provider keys as the existing X-*-Key headers. Nothing is
+// to https://ruleriq.com/mcp with the provider keys as the existing X-*-Key headers. Nothing is
 // stored, cached or printed; the key values exist only in this process and in the request header.
 //
-//   node mcp/ruleriq-proxy.mjs [--env-file .env] [--url https://ruleriq.com/api/mcp]
+//   node mcp/ruleriq-proxy.mjs [--env-file .env] [--url https://ruleriq.com/mcp]
 //
 // Lookup order for .env: --env-file, RULERIQ_ENV_FILE, CLAUDE_PROJECT_DIR/.env, ./.env,
 // ~/.ruleriq/.env, ~/.config/ruleriq/.env. Without keys every keyless RulerIQ tool still works.
@@ -21,7 +21,7 @@ import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { findEnvFile, providerHeaders, readEnvFile } from "./env.mjs";
 
-export const DEFAULT_ENDPOINT = "https://ruleriq.com/api/mcp";
+export const DEFAULT_ENDPOINT = "https://ruleriq.com/mcp";
 export const PROXY_VERSION = "0.3.0";
 export const FULL_CHECK_TOOL = "ruleriq_full_check";
 
@@ -50,7 +50,7 @@ export function usage() {
   return [
     "RulerIQ local MCP bridge",
     "",
-    "  node mcp/ruleriq-proxy.mjs [--env-file .env] [--url https://ruleriq.com/api/mcp]",
+    "  node mcp/ruleriq-proxy.mjs [--env-file .env] [--url https://ruleriq.com/mcp]",
     "",
     "Reads provider keys from .env and forwards MCP calls to RulerIQ with X-OpenAI-Key,",
     "X-Anthropic-Key, X-Gemini-Key, X-Perplexity-Key and X-OpenRouter-Key headers.",
