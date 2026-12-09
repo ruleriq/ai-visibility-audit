@@ -27,12 +27,16 @@ workflow for an agent using it. It is not a license to invent trends or spend th
 
 ## Connect
 
-Two endpoints, different jobs:
+One URL, `https://ruleriq.com/mcp`. You don't need an account to start:
 
-| Endpoint | Auth | Use |
-|---|---|---|
-| `https://ruleriq.com/mcp` | OAuth sign-in (read + write) or an access key | Tracked brands, checks, fixes, reports. Recommended for Claude, ChatGPT and Cursor. |
-| `https://ruleriq.com/api/mcp` | None | Keyless tools and `ruleriq_full_check` on the caller's own provider keys. |
+| What you do | Account? |
+|---|---|
+| Free tools (`ruleriq_audit_domain`, `ruleriq_buyer_questions`, `ruleriq_generate_fix_kit`, `ruleriq_simulate_fix`, `ruleriq_fit`, `ruleriq_gsc_blindspots`) and the skill tools (`ruleriq_noise_check`, `ruleriq_pricing_visibility_check`, `ruleriq_size_search_demand`) | None |
+| `ruleriq_full_check` on your own provider keys (sent as request headers, never as arguments) | None |
+| Tracked brands, history, fixes, reports, write tools | Sign in (OAuth) or an access key. The client asks only when you call one of these. |
+
+`https://ruleriq.com/api/mcp` is the older keyless address. It still works and never asks you to sign in,
+for clients that can't complete sign-in.
 
 Claude Code:
 
@@ -40,8 +44,10 @@ Claude Code:
 claude mcp add --transport http ruleriq https://ruleriq.com/mcp
 ```
 
-Then type `/mcp`, pick RulerIQ and sign in. In Claude, ChatGPT or Cursor, add
-`https://ruleriq.com/mcp` as a custom connector / remote MCP server and sign in when asked. There is
+The free tools work right away. Type `/mcp`, pick RulerIQ and sign in only when you want your own tracked
+brands. In Claude or Cursor, add `https://ruleriq.com/mcp` as a custom connector / remote MCP server. In
+ChatGPT (Plugins, Add, Add custom MCP server) set Authentication to **OAuth or no authentication** and choose
+Continue without account; the default, OAuth, makes ChatGPT ask you to sign in before anything runs. There is
 no key to copy for the hosted server.
 
 **If you installed the RulerIQ plugin**, it already ships a local stdio bridge named `ruleriq` that
@@ -148,7 +154,7 @@ visible. Third-party delivery (Slack, Notion, Linear, email) and managed add-ons
 | `ruleriq_import_ga4_csv` | `brand?`, `csvText` (≤1 MB) |
 
 The server lists only the tools the caller is authorized for. If a tool is missing, it is a scope issue,
-not a missing feature: sign in through `/mcp` or use a write-scoped key.
+not a missing feature: sign in when the client asks (or use a write-scoped key).
 
 ## Safe workflow
 
@@ -246,7 +252,7 @@ use the cited URL and the outreach note, not an invented page.
 
 - Missing account / key: the tool returns a sentence with the fix URL. Show the URL; do not retry in a
   loop.
-- Write tool missing: the key is read-only. Ask the user to sign in through `/mcp` or create a
+- Write tool missing: the key is read-only. Ask the user to sign in through the client's prompt or create a
   write-scoped key; never try to bypass it.
 - Structured error: failed results include `structuredContent.error { code, retryable, fixUrl }`. Retry
   only when `retryable` is true, and show `fixUrl`.

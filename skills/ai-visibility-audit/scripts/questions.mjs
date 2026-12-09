@@ -4,7 +4,7 @@
 // the same 25 questions it would track (10 discovery, 8 comparison, 7 branded).
 //
 //   node questions.mjs <audit-dir> [--url <domain>] [--competitors a,b] [--write] [--force]
-//                      [--endpoint https://ruleriq.com/api/mcp]
+//                      [--endpoint https://ruleriq.com/mcp]
 //
 // Without --write it only prints the list and changes nothing. With --write it writes
 // <audit-dir>/questions.json in the shape ask.mjs and score.mjs already use, so the same own-key
@@ -16,7 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const DEFAULT_MCP_URL = "https://ruleriq.com/api/mcp";
+export const DEFAULT_MCP_URL = "https://ruleriq.com/mcp";
 export const CANONICAL_QUESTION_COUNT = 25;
 
 async function rpc(endpoint, body, fetchImpl = fetch) {
@@ -105,7 +105,7 @@ export function writeQuestions(dir, questions) {
 function usage() {
   return [
     "Usage: node questions.mjs <audit-dir> [--url <domain>] [--competitors a,b] [--write] [--force]",
-    "                              [--endpoint https://ruleriq.com/api/mcp]",
+    "                              [--endpoint https://ruleriq.com/mcp]",
     "",
     "Gets the exact 25 questions a RulerIQ tracked check asks. No account or key needed.",
     "Without --write it only prints them; --write saves <audit-dir>/questions.json.",
