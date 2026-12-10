@@ -57,6 +57,16 @@ node <this skill's folder>/scripts/tam.mjs audit --plan
 
 It prints how each prompt in `audit/questions.json` reduces to a root entity, which entities are marked branded (excluded from non-branded market TAM), and which nested sub-phrases merge together. Show this mapping to the user. To override any question's extracted entity, set `"entity": "your root phrase"` on that item in `audit/questions.json`.
 
+## Where the volume data comes from
+
+Search volume is the one input this skill cannot compute, so pick a source:
+
+- **Your own CSV (free):** a Google Keyword Planner, Search Console, Ahrefs or Semrush export.
+- **Your own DataForSEO account:** `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` in `.env`, about $0.075 a run, with your approval before any spend.
+- **A RulerIQ paid plan (from $129/mo):** DataForSEO keyword and search data is bundled, so there are no keys to manage and no per-run cost.
+
+A free RulerIQ account does not include keyword data. It keeps your visibility history and a weekly trend, which is useful once you want to know whether the demand you sized is being won over time.
+
 ## Step 2: Attach search demand (pick one with the user)
 
 ### A. Free CSV export (Google Keyword Planner, Search Console, Ahrefs, or Semrush)
