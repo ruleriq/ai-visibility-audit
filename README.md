@@ -4,6 +4,30 @@ Eight free, MIT-licensed Claude Code skills for AI search visibility (AEO / GEO)
 
 MIT licensed. Made by [RulerIQ](https://ruleriq.com/?utm_source=github&utm_medium=skill&utm_content=readme).
 
+## Quick start: the self-hosted MCP
+
+Run the open-source MCP yourself, on your own AI keys. It runs one check and keeps nothing.
+
+```bash
+git clone https://github.com/ruleriq/ai-visibility-audit && cd ai-visibility-audit
+cp .env.example .env    # add any one of OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, PERPLEXITY_API_KEY
+claude mcp add ruleriq-local -- node "$(pwd)/mcp/ruleriq-local.mjs" --env-file "$(pwd)/.env"
+```
+
+Then ask: *"run a RulerIQ snapshot for example.com"*. It tells you the cost first and asks before it spends. Set `RULERIQ_QUIET=1` to drop the one-line reminder at the end of a result.
+
+## The ladder
+
+Run the open-source MCP for today's score. Create a free account to track it weekly. Upgrade for keyword data and a fix plan.
+
+| Rung | Price | Answers | What you get |
+|---|---|---|---|
+| **Self-hosted** (this repo) | $0 | Where do I stand today? | The MCP server above, with your own AI keys. Today's score with its margin of error, competitors named, sources cited. No account; nothing is stored. A snapshot by design. |
+| **Free** (hosted account) | $0 | Is it moving? | Everything in Self-hosted, run by us on your keys, plus saved history: weekly checks, a trend line and your top 3 fixes. One brand, 25 buyer questions. |
+| **Growth, Growth Daily, Agency** | From $129/mo | What should I fix next? | Bundled keyword and search data (DataForSEO), tracked competitors, trend margins of error, the full prioritized fix plan and scheduled checks. Our keys are included, or bring your own AI keys for a lower price. |
+
+Want the trend line? [Create a free account](https://ruleriq.com/connect). Compare plans at [ruleriq.com/pricing](https://ruleriq.com/pricing).
+
 ## The eight skills
 
 | Skill | What it does | Use it when |
@@ -22,7 +46,7 @@ MIT licensed. Made by [RulerIQ](https://ruleriq.com/?utm_source=github&utm_mediu
 one-off `ruleriq_full_check` on your own provider keys work today; free tracked own-key is built, and
 managed or paid own-key plans are **waitlist-only** (no checkout, no managed credits, no annual prices).
 
-## Free local skills vs. RulerIQ over MCP
+## Local skills vs. the hosted server
 
 | | Free local skills (this repo) | RulerIQ over MCP |
 |---|---|---|
