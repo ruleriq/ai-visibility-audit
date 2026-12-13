@@ -3,7 +3,7 @@
 //
 // The hosted RulerIQ MCP is a remote Streamable HTTP server, so it can never read a key file on the
 // user's computer. This bridge runs locally, reads the user's .env, and forwards each JSON-RPC call
-// to https://ruleriq.com/mcp with the provider keys as the existing X-*-Key headers. Nothing is
+// to https://ruleriq.com/mcp. The provider keys go along as the existing X-*-Key headers on ruleriq_full_check calls only. Nothing is
 // stored, cached or printed; the key values exist only in this process and in the request header.
 //
 //   node mcp/ruleriq-proxy.mjs [--env-file .env] [--url https://ruleriq.com/mcp]
@@ -117,7 +117,9 @@ export async function bridgeMessage(message, { endpoint, headers = {}, fetchImpl
         "content-type": "application/json",
         accept: isFullCheck ? "text/event-stream, application/json" : "application/json",
         "user-agent": `ruleriq-mcp-bridge/${PROXY_VERSION}`,
-        ...headers,
+        // Provider keys leave this machine only on the one tool that needs them. Every other call
+        // (tools/list, the keyless tools, signed-in tools) goes without them.
+        ...(isFullCheck ? headers : {}),
       },
       body: JSON.stringify(message),
       signal: controller.signal,

@@ -41,3 +41,36 @@ test("ask plan skips engines without a key and existing answers", async () => {
   // 3 questions × 3 runs on Claude = 9; the fixture already has 6 Claude answers.
   assert.equal(p.jobs.length, 3);
 });
+
+test("a question that names the brand is not scored, even when it isn't marked branded", async () => {
+  const { questionNamesBrand } = await import("../score.mjs");
+  const brand = { brand: "Lumen Auth", aliases: ["Lumen"], domain: "lumenauth.dev", competitors: { Keystone: {} } };
+  assert.equal(questionNamesBrand({ kind: "comparison", text: "Lumen Auth vs Keystone: which should I choose?" }, brand), true);
+  assert.equal(questionNamesBrand({ text: "Is lumen a good alternative to Keystone?" }, brand), true);
+  assert.equal(questionNamesBrand({ text: "Best alternatives to Keystone in 2026" }, brand), false);
+});
+
+test("a brand name that is an ordinary word only counts when used as a name", () => {
+  assert.equal(names("Onboarding is a linear process for most teams.", ["Linear"]), false);
+  assert.equal(names("Most teams follow a Linear Algebra course first.", ["Linear"]), false);
+  assert.equal(names("For issue tracking, try Linear or Jira.", ["Linear"]), true);
+  assert.equal(names("Linear is a popular issue tracker.", ["Linear"]), true);
+  assert.equal(names("1. **Linear**: fast issue tracking", ["Linear"]), true);
+  // brand.json can switch it off for a coined name that happens to be in the list.
+  assert.equal(names("a linear process", ["Linear"], [], { ambiguous: false }), true);
+});
+
+test("the 90% range treats runs of one question as related, so it is wider than a per-answer Wilson", async () => {
+  const { clusteredRate } = await import("../score.mjs");
+  // 10 questions x 3 runs on one engine: named on every run of 3 questions, never on the other 7.
+  const answers = [];
+  for (let q = 0; q < 10; q++) for (let r = 0; r < 3; r++) answers.push({ questionId: `q${q}`, engine: "claude", named: q < 3 });
+  const c = clusteredRate(answers);
+  const w = wilson(9, 30);
+  assert.equal(c.named, 9);
+  assert.ok(c.high - c.low > w.high - w.low, `clustered ${c.low}-${c.high} vs wilson ${w.low}-${w.high}`);
+  // Every answer agrees: the range falls back to a Wilson over cells, not a zero-width band.
+  const none = clusteredRate(answers.map((a) => ({ ...a, named: false })));
+  assert.equal(none.low, 0);
+  assert.ok(none.high > 0.15);
+});

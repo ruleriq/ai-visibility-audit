@@ -7,8 +7,11 @@
 // (or --answers): answers/<engine>/<questionId>-r<run>.md, e.g. answers/claude/q03-r2.md. Writes results JSON
 // (default <audit-dir>/results.json, or results-<answers dir name>.json for --answers) and prints a summary.
 //
-// It finds names and links; it does not judge tone. "Named" means the answer names the brand. Every rate comes
-// with a 90% Wilson interval, because answers change from run to run and a handful of runs is a small sample.
+// It finds names and links; it does not judge tone. "Named" means the answer names the brand (yes or no per answer;
+// the hosted RulerIQ Score also weights by position, so this rate is not that Score). Questions that name the brand
+// (branded ones and "<brand> vs <competitor>") are left out of every rate, as in the hosted scan. Every rate comes
+// with a 90% range from the same two-level bootstrap the hosted Score uses: resample question x engine cells, then
+// runs within each cell, because the runs of one question are closely related, not independent answers.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -24,11 +27,94 @@ export function wilson(k, n, z = Z90) {
   return { rate: p, low: Math.max(0, c - h), high: Math.min(1, c + h) };
 }
 
+// Brand names that are also ordinary words (copied from packages/engine/src/parse/commonWords.ts, D80). A plain
+// match counts "a linear process" as a mention of Linear, so these names must be capitalised and read as a name.
+// brand.json can set "ambiguous": true or false to override, and "exclude_phrases" for phrases that never count.
+const COMMON_WORDS = new Set(`
+able access act action active ad adapt affinity agent air alert align alloy amber anchor angle answer anvil apex
+apollo apple arc arch archer area arena argo armor arrow art ascend ash aspect asana atlas atom attic audience aura
+autumn avenue axis badge balance ball bamboo banner bark base basecamp basin batch beacon beam bear beat bee bell
+benchmark berry beyond birch bird bit blade blaze blend bliss block bloom blossom blue bold bolt bond boost border
+bounce box brain branch brand brave breeze brick bridge bright brook brush bubble buffer build bullet bundle buzz
+cabin cable cactus cadence cal call calm camp canary candle canopy canvas canyon capital capsule captain card cargo
+carrot cascade castle catalyst cedar center chain chalk channel chapter charge chart chase check cherry chess chorus
+circle citadel city clarity clay clean clear clever cliff climb clip clock close cloud clover coach coast cobalt coda
+code coin comet command common compass concept condor cone copper coral core corner cosmos cotton council counter
+course cove craft crane crate crest crew crisp crown crumb crystal cube current curve cycle dash data dawn deck delta
+den depth desk detail dial diamond digest direct dock dot draft dragon drift drive drop drum dune dust eagle earth
+echo edge element elevate ember emerald engine envoy epic equal escape essence ether even ever evolve exact expand
+fable fabric falcon fathom feather fern field figure filter finch fire firm flag flame flash fleet flint flip float
+flock flow flower fluent flux focus folk forest forge form fort forward fossil fountain fox frame free fresh front
+frost fuel fuse galaxy gallery gamma garden gate gather gauge gem genius giant glacier glass glide globe glow gold
+gong grace grain graph grass gravity green grid grove grow guard guide gusto habit halo harbor harmony harvest haven
+hawk heap heart hearth height helix helm herald hero hex hey highlight hint hive hollow honey hook hope horizon host
+hub hue humble hunt icon idea ignite impact index indigo infinity ink insight instinct intent iris iron island ivy
+jade jet jewel journey joy jump jungle juniper keen kernel key kin kind kite knack knot lab ladder lake lamp lance
+land lane lantern lark laser latch lattice launch layer leaf lean ledger legacy lemon lens level lever liberty lift
+light lily lime linear link lion lit loft logic loom loop lotus lucid lumen luna lunar lux lynx magic magnet main
+maple marble margin mark market marvel mason matrix meadow medium mercury merge mesa mesh meteor method metric
+metro mill mind mint mirror mission mode module moment monday monarch moon mosaic moss motion motive mountain
+muse nest net network neural nexus nimble noble node nomad north notion nova nucleus oak oasis ocean octave olive
+omega onyx open optic oracle orbit orchard origin otter outline outreach outpost owl pace pact page palette palm
+panda panel paper parade parallel park pass patch path peak pearl pebble pepper pilot pine pioneer pipe pitch pivot
+pixel place plaid plain plan planet plaza plum pocket point polar pond portal post prairie prime prism probe prompt
+pulse pulsar pure quartz quest quick quill quiet radar radiant rain ramp range rapid raven ray reach realm record
+reef relay remote render resolve retool ridge ring ripple rise river road robin rock rocket root rose route ruby
+rush sage sail salt sand scale scout seed segment sentry sequence shape share shell shield shift shortcut signal
+silk silver simple sketch sky slack slate smart smooth snap snow solid solo sonic source spark spectrum sphere
+spice spire splash spoke spot spring sprout square stack stage star stash steady steel stem step sterling stone
+storm story stream stride stripe studio summit sun surge swift sync tablet tact tally tango target teal tempo
+terra thread thrive tide tiger timber token tone tool topaz torch tower trace track trail trellis trend tribe
+trident true trust tulip tune turbo twin unity upward urban valley vantage vault vector velvet venture verse vertex
+vibe view vine vision vista vital vivid volt voyage wave wealth weave whale wheel willow wind wing wise wolf wonder
+wood work yarn yield zen zenith zero zest zone zoom
+`.split(/\s+/).filter(Boolean));
+
+export function isAmbiguousName(name) {
+  const n = String(name || "").trim();
+  return /^[A-Za-z]+$/.test(n) && COMMON_WORDS.has(n.toLowerCase());
+}
+
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const nameRe = (names) =>
-  names.filter(Boolean).length
-    ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.filter(Boolean).map(esc).join("|")})(?![\\p{L}\\p{N}])`, "iu")
-    : null;
+const boundary = (body, flags) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, flags);
+
+// Verbs that, right after a sentence-initial name, mark it as a product ("Linear is a…"). Mirrors mentions.ts.
+const PRODUCT_VERB =
+  /^\s*(?:is (?:a|an|the|one|best|great|good|popular|known|built|designed|used|ideal|free|focused|aimed)\b|offers\b|provides\b|lets\b|helps\b|has (?:a|an)\b|integrates\b|supports\b|starts at\b|costs\b|charges\b|includes\b|stands out\b|excels\b)/i;
+
+/** Whether a capitalised ordinary-word name at [i, i+len) reads as the brand (same rules as the hosted mentions.ts). */
+function readsAsEntity(text, i, len, name, context) {
+  const before = text.slice(Math.max(0, i - 12), i);
+  const after = text.slice(i + len, i + len + 60);
+  if (/^ [A-Z][a-z]+/.test(after) && !/^ (?:and|or|vs|is|has|for|in|with|by|at|to)\b/i.test(after)) return false;
+  const formatted =
+    /(\*\*|__|\[|`|#\s*)$/.test(before) ||
+    /(^|\n)\s*(?:[-*+]|\d+[.)])\s*(?:\*\*)?$/.test(before) ||
+    /^(?:\*\*|__)?\s*(?:[—–:(]|-\s|\])/.test(after) ||
+    /^['’]s\b/.test(after);
+  if (formatted) return true;
+  const sentenceStart = i === 0 || /(^|[.!?]\s+|\n\s*)$/.test(before);
+  if (!sentenceStart) return true;
+  if (PRODUCT_VERB.test(after)) return true;
+  const end = text.slice(i).search(/[.!?](\s|$)|\n/);
+  const sentence = text.slice(i, end === -1 ? undefined : i + end + 1);
+  return context.some((c) => c && c.toLowerCase() !== name.toLowerCase() && boundary(esc(c), "iu").test(sentence));
+}
+
+/** Does this text mention any of the names? Ordinary-word names count only when used as a name. */
+function mentions(text, names, { ambiguous, excludePhrases = [], context = [] } = {}) {
+  const inExcluded = (i, len) =>
+    excludePhrases.some((p) => p && [...text.matchAll(new RegExp(esc(p.trim()), "gi"))].some((m) => m.index <= i && i + len <= m.index + m[0].length));
+  for (const n of names.filter(Boolean)) {
+    const amb = ambiguous ?? isAmbiguousName(n);
+    const cased = amb && !/[A-Z]/.test(n) ? n[0].toUpperCase() + n.slice(1) : n;
+    for (const m of text.matchAll(boundary(esc(cased), amb ? "gu" : "giu"))) {
+      if (inExcluded(m.index, m[0].length)) continue;
+      if (!amb || readsAsEntity(text, m.index, m[0].length, n, context)) return true;
+    }
+  }
+  return false;
+}
 const hostOf = (domain) =>
   String(domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
 
@@ -42,12 +128,27 @@ function sentences(text) {
   return text.split(/(?<=[.!?])\s+|\n+/);
 }
 
-/** Does the answer name this brand, skipping sentences about a different company with the same name? */
-export function names(text, brandNames, notConfusedWith = []) {
-  const re = nameRe(brandNames);
-  if (!re) return false;
+/**
+ * Does the answer name this brand, skipping sentences about a different company with the same name? `opts` takes
+ * ambiguous (override the ordinary-word check), excludePhrases and context (other brand or category words).
+ */
+export function names(text, brandNames, notConfusedWith = [], opts = {}) {
+  if (!brandNames.filter(Boolean).length) return false;
   const avoid = notConfusedWith.flatMap((c) => [...(c.terms || []), c.domain].filter(Boolean)).map((t) => t.toLowerCase());
-  return sentences(text).some((s) => re.test(s) && !avoid.some((t) => s.toLowerCase().includes(t)));
+  return sentences(text).some((s) => mentions(s, brandNames, opts) && !avoid.some((t) => s.toLowerCase().includes(t)));
+}
+
+const brandOpts = (brand) => ({
+  ambiguous: typeof brand.ambiguous === "boolean" ? brand.ambiguous : undefined,
+  excludePhrases: brand.exclude_phrases || [],
+  context: [brand.category, ...Object.keys(brand.competitors || {})].filter(Boolean),
+});
+
+/** True when a question names the brand; such questions say nothing about whether engines bring the brand up. */
+export function questionNamesBrand(question, brand) {
+  if (question.branded === true) return true;
+  return names(question.text || "", [brand.brand, ...(brand.aliases || [])], [], { ...brandOpts(brand), ambiguous: false })
+    || (brand.domain ? String(question.text || "").toLowerCase().includes(hostOf(brand.domain)) : false);
 }
 
 export function scoreAnswer(text, brand) {
@@ -62,10 +163,15 @@ export function scoreAnswer(text, brand) {
     }
   });
   const competitors = Object.entries(brand.competitors || {})
-    .filter(([name, c]) => names(text, [name, ...(typeof c === "object" ? c.aliases || [] : [])]))
+    .filter(([name, c]) =>
+      names(text, [name, ...(typeof c === "object" ? c.aliases || [] : [])], [], {
+        ambiguous: typeof c === "object" && typeof c.ambiguous === "boolean" ? c.ambiguous : undefined,
+        context: [brand.brand, brand.category].filter(Boolean),
+      }),
+    )
     .map(([name]) => name);
   return {
-    named: names(text, [brand.brand, ...(brand.aliases || [])], brand.not_confused_with || []),
+    named: names(text, [brand.brand, ...(brand.aliases || [])], brand.not_confused_with || [], brandOpts(brand)),
     citesOwn,
     competitors,
     urls,
@@ -85,6 +191,68 @@ export const REASON_LABEL = {
   competitors_named: "Competitors named instead",
   open_ground: "Open ground",
 };
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function quantile(sorted, q) {
+  if (!sorted.length) return 0;
+  const pos = (sorted.length - 1) * q;
+  const lo = Math.floor(pos), hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+/**
+ * Named rate with a 90% range from a two-level bootstrap (the hosted Score's method, score.ts): resample
+ * question x engine cells, then runs within each cell. The rate is the share of answers named. When every answer
+ * agrees (all named or none), resampling has no spread, so the range falls back to a Wilson interval over the
+ * number of cells, which treats each question x engine as one observation and stays honest about a small sample.
+ */
+export function clusteredRate(answers, { iterations = 2000, seed = 42, level = 0.9 } = {}) {
+  const named = answers.filter((a) => a.named).length;
+  const n = answers.length;
+  if (!n) return { named: 0, answers: 0, rate: 0, low: 0, high: 0, cells: 0 };
+  const byCell = new Map();
+  for (const a of answers) {
+    const k = `${a.questionId}|${a.engine}`;
+    if (!byCell.has(k)) byCell.set(k, []);
+    byCell.get(k).push(a.named ? 1 : 0);
+  }
+  const cells = [...byCell.values()];
+  const rate = named / n;
+  if (named === 0 || named === n) {
+    const w = wilson(named === 0 ? 0 : cells.length, cells.length);
+    return { named, answers: n, rate, low: w.low, high: w.high, cells: cells.length };
+  }
+  const r = rng(seed);
+  const sims = [];
+  for (let i = 0; i < iterations; i++) {
+    let k = 0, m = 0;
+    for (let j = 0; j < cells.length; j++) {
+      const c = cells[Math.floor(r() * cells.length)];
+      for (let t = 0; t < c.length; t++) k += c[Math.floor(r() * c.length)];
+      m += c.length;
+    }
+    sims.push(k / m);
+  }
+  sims.sort((a, b) => a - b);
+  return {
+    named,
+    answers: n,
+    rate,
+    low: Math.min(rate, quantile(sims, (1 - level) / 2)),
+    high: Math.max(rate, quantile(sims, 1 - (1 - level) / 2)),
+    cells: cells.length,
+  };
+}
 
 export function scoreAudit(dir, answersDir = path.join(dir, "answers")) {
   const brand = JSON.parse(fs.readFileSync(path.join(dir, "brand.json"), "utf8"));
@@ -112,8 +280,9 @@ export function scoreAudit(dir, answersDir = path.join(dir, "answers")) {
       cells.set(key, c);
     }
   }
-  const scored = answers.filter((a) => byId.get(a.questionId).branded !== true);
-  const rate = (xs) => ({ named: xs.filter((a) => a.named).length, answers: xs.length, ...wilson(xs.filter((a) => a.named).length, xs.length) });
+  const excluded = new Set(questions.filter((q) => questionNamesBrand(q, brand)).map((q) => q.id));
+  const scored = answers.filter((a) => !excluded.has(a.questionId));
+  const rate = (xs) => clusteredRate(xs);
   const byEngine = Object.fromEntries(engines.map((e) => [e, rate(scored.filter((a) => a.engine === e))]));
   const byWords = Object.fromEntries(
     ["category", "buyer"].map((w) => [w, rate(scored.filter((a) => (byId.get(a.questionId).words || "category") === w))]),
@@ -121,7 +290,7 @@ export function scoreAudit(dir, answersDir = path.join(dir, "answers")) {
   const sov = {};
   for (const a of scored) for (const name of a.competitors) sov[name] = (sov[name] || 0) + 1;
   sov[brand.brand] = scored.filter((a) => a.named).length;
-  const cellList = [...cells.values()].map((c) => ({ ...c, reason: byId.get(c.questionId).branded ? null : lossReason(c) }));
+  const cellList = [...cells.values()].map((c) => ({ ...c, reason: excluded.has(c.questionId) ? null : lossReason(c) }));
   const reasons = { cited_not_named: 0, competitors_named: 0, open_ground: 0 };
   for (const c of cellList) if (c.reason) reasons[c.reason]++;
   const domains = {};
@@ -135,6 +304,8 @@ export function scoreAudit(dir, answersDir = path.join(dir, "answers")) {
     brand: brand.brand,
     answersDir: path.relative(dir, answersDir) || ".",
     overall: rate(scored),
+    scoredQuestions: questions.length - excluded.size,
+    excludedQuestions: [...excluded],
     byEngine,
     byWords,
     mentionsByBrand: Object.fromEntries(Object.entries(sov).sort((a, b) => b[1] - a[1])),
@@ -159,7 +330,8 @@ function main(argv) {
   const out = flag("--out") || (flag("--answers") ? path.join(dir, `results-${path.basename(answersDir)}.json`) : path.join(dir, "results.json"));
   const r = scoreAudit(dir, answersDir);
   fs.writeFileSync(out, JSON.stringify(r, null, 2) + "\n");
-  console.log(`${r.brand}: named in ${range(r.overall)} of the scored answers`);
+  console.log(`${r.brand}: named in ${range(r.overall)} of the scored answers (90% range; ${r.scoredQuestions} questions scored)`);
+  if (r.excludedQuestions.length) console.log(`  Not scored, because the question names the brand: ${r.excludedQuestions.join(", ")}`);
   for (const [e, x] of Object.entries(r.byEngine)) console.log(`  ${e}: ${range(x)}`);
   console.log(`  category words: ${range(r.byWords.category)}`);
   console.log(`  buyer words:    ${range(r.byWords.buyer)}`);

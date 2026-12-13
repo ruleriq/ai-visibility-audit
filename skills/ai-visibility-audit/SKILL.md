@@ -102,7 +102,7 @@ Ask every question **3 times on each engine**. Pick one of three ways with the u
    ANTHROPIC_API_KEY=...
    ```
 
-   Keys come from platform.openai.com, perplexity.ai (API settings), aistudio.google.com and console.anthropic.com. Each provider bills the user's own account. The plugin's `.env.example` lists the same names, and the same file also powers the bundled RulerIQ MCP bridge (see the README).
+   Keys come from platform.openai.com, perplexity.ai (API settings), aistudio.google.com and console.anthropic.com. Each provider bills the user's own account. The plugin's `.env.example` lists the same names, and the same file also powers the bundled RulerIQ MCP bridge, which sends those keys to ruleriq.com as request headers (see the README). Tell the user that plainly; they can remove the keys from `.env` or disable the bridge if they do not want that.
 2. Never ask for a key in the chat, never read, print or copy `.env`, and never commit it. Check that `.env` is in `.gitignore`; add it if not.
 3. Show the plan and the estimated cost (no calls are made):
 
@@ -110,8 +110,8 @@ Ask every question **3 times on each engine**. Pick one of three ways with the u
    node --env-file=.env <this skill's folder>/scripts/ask.mjs audit --runs 3
    ```
 
-   It prints which engines have a key, how many answers it will collect and an estimate (about $0.02–0.04 per answer; 20 questions × 3 runs × 4 engines is roughly $7). Tell the user the estimate and wait for a yes.
-4. Run it with `--yes-spend` (and `--max-usd <n>` for a different cap than $5). It keeps answers it already has, so after a stop or a failure, run it again to continue.
+   It prints which engines have a key, how many answers it will collect and an estimate (about $0.015–0.04 per answer depending on the engine; 20 questions × 3 runs × 4 engines is roughly $7, the default 25 about $8.60). Tell the user the estimate and wait for a yes.
+4. Run it with `--yes-spend` (and `--max-usd <n>` for a different cap than the default $10; if the estimate is above the cap it says so, and the run stops partway). It keeps answers it already has, so after a stop or a failure, run it again to continue.
 
 API answers are close to what buyers see in the apps, not identical: the apps add the user's history, location and sometimes a different model. Say so in the report's limits.
 
