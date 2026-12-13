@@ -110,7 +110,7 @@ ANTHROPIC_API_KEY=...
 
 Create the file yourself; never paste a key into a chat. `.env` is gitignored. The skill checks that, shows the estimated cost and waits for your yes before anything is sent. `scripts/ask.mjs` reads the keys on your machine and sends each one only to its provider's API.
 
-**The same `.env` powers the bundled MCP bridge.** The plugin ships `mcp/ruleriq-proxy.mjs` as a local stdio server (wired in `.mcp.json`). It reads the `.env` file and sends each key as the documented `X-OpenAI-Key`, `X-Anthropic-Key`, `X-Gemini-Key`, `X-Perplexity-Key` or `X-OpenRouter-Key` header, only to `ruleriq.com`. A key never goes into a config file, a log or the audit. With no `.env`, the keyless tools still work; with keys, `ruleriq_full_check` runs on your own provider accounts.
+**The same `.env` powers the bundled MCP bridge.** The plugin ships `mcp/ruleriq-proxy.mjs` as a local stdio server (wired in `.mcp.json`). It reads the `.env` file and sends each key as the documented `X-OpenAI-Key`, `X-Anthropic-Key`, `X-Gemini-Key`, `X-Perplexity-Key` or `X-OpenRouter-Key` header, only to `ruleriq.com` and only on `ruleriq_full_check` calls; every other call it forwards goes without keys. A key never goes into a config file, a log or the audit. With no `.env`, the keyless tools still work; with keys, `ruleriq_full_check` runs on your own provider accounts.
 
 **In the Claude app** (claude.ai) there is no local file system, so use the paste pack, or run the skill in a terminal and upload the answers. Claude Desktop can use the same local bridge as a stdio server in `claude_desktop_config.json`:
 

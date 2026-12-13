@@ -3,7 +3,7 @@
 // using the user's own API keys. Zero dependencies, Node 20.6+ (for --env-file).
 //
 //   node --env-file=.env ask.mjs <audit-dir> [--runs 3] [--engines chatgpt,perplexity,gemini,claude]
-//                                [--answers <dir>] [--max-usd 5] [--yes-spend]
+//                                [--answers <dir>] [--max-usd 10] [--yes-spend]
 //
 // Keys are read from the environment only (OPENAI_API_KEY, PERPLEXITY_API_KEY, GEMINI_API_KEY,
 // ANTHROPIC_API_KEY) and never printed or written. An engine without a key is skipped.
@@ -24,6 +24,8 @@ export const ENGINES = {
 };
 
 const TIMEOUT_MS = 90_000;
+// Default spending cap. A full 25-question audit (3 runs, 4 engines) estimates about $8.60, so it fits under the cap.
+export const DEFAULT_MAX_USD = 10;
 
 async function post(url, body, headers, secret) {
   const ctrl = new AbortController();
@@ -144,19 +146,21 @@ export function plan(dir, { runs = 3, engines = Object.keys(ENGINES), answersDir
 async function main(argv) {
   const dir = argv[0];
   if (!dir || dir === "--help") {
-    console.log("Usage: node --env-file=.env ask.mjs <audit-dir> [--runs 3] [--engines chatgpt,perplexity,gemini,claude] [--answers <dir>] [--max-usd 5] [--yes-spend]");
+    console.log("Usage: node --env-file=.env ask.mjs <audit-dir> [--runs 3] [--engines chatgpt,perplexity,gemini,claude] [--answers <dir>] [--max-usd 10] [--yes-spend]");
     return dir ? 0 : 1;
   }
   const flag = (f) => (argv.includes(f) ? argv[argv.indexOf(f) + 1] : undefined);
   const runs = Number(flag("--runs") ?? 3);
   const engines = (flag("--engines") ?? Object.keys(ENGINES).join(",")).split(",").map((s) => s.trim()).filter(Boolean);
   const answersDir = flag("--answers") ? path.resolve(flag("--answers")) : path.join(dir, "answers");
-  const maxUsd = Number(flag("--max-usd") ?? 5);
+  const maxUsd = Number(flag("--max-usd") ?? DEFAULT_MAX_USD);
   const p = plan(dir, { runs, engines, answersDir });
 
   console.log(`Engines with a key: ${p.withKey.map((e) => ENGINES[e].label).join("; ") || "none"}`);
   if (p.missing.length) console.log(`No key (skipped): ${p.missing.map((e) => `${e} (${ENGINES[e].env})`).join(", ")}`);
   console.log(`${p.jobs.length} answers to collect (${p.questions} questions × ${runs} runs, existing files kept). Estimated cost about $${p.estUsd.toFixed(2)}, billed by each provider to your own account; stops at $${maxUsd.toFixed(2)}.`);
+  if (p.estUsd > maxUsd)
+    console.log(`The estimate is above the $${maxUsd.toFixed(2)} cap, so the run would stop partway. Add --max-usd ${Math.ceil(p.estUsd)} to collect every answer, or re-run later to continue.`);
   if (!argv.includes("--yes-spend")) {
     console.log("Nothing was sent. Re-run with --yes-spend once the user has agreed to the cost.");
     return 0;

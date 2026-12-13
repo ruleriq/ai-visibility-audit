@@ -101,7 +101,8 @@ test("main reads .env, sends keys as headers, and streams full-check progress", 
   assert.ok(messages.some((message) => message.method === "notifications/progress"));
   assert.deepEqual(messages.find((message) => message.id === 2).result.structuredContent, { ok: true });
 
-  assert.equal(calls[0].options.headers["X-OpenAI-Key"], secret);
+  // The key goes out only with the full check, never with tools/list or any other call.
+  assert.equal(calls[0].options.headers["X-OpenAI-Key"], undefined);
   assert.equal(calls[1].options.headers["X-OpenAI-Key"], secret);
   assert.match(calls[1].options.headers.accept, /text\/event-stream/);
   assert.equal(calls[1].body.params.name, "ruleriq_full_check");
