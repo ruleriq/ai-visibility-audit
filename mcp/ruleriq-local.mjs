@@ -1,17 +1,23 @@
 #!/usr/bin/env node
 // Self-hosted RulerIQ MCP server: the open-source rung. Zero dependencies, Node 20.6+.
 //
-// It runs ONE visibility check on your machine with your own AI keys and tells you where you stand today:
-// the share of buyer-question answers that name you with a 90% range, who is named instead, which of your
-// pages the answers cite, and why each lost question was lost. It keeps nothing: the answers are written to a
-// temporary folder, scored, and the folder is deleted. That is a snapshot by design.
+// It runs ONE visibility check on your machine with your own AI keys and tells you where you stand today: the
+// RulerIQ Score for that single check (Mention 40%, Citation 30%, Prices right 20%, Readability 10%, with its 90%
+// margin of error, computed by skills/ai-visibility-audit/scripts/score-full.mjs by the published method), then the
+// share of answers that name you with a 90% range, who is named instead, which of your pages the answers cite, and
+// why each lost question was lost. It keeps nothing: the answers are written to a temporary folder, scored, and the
+// folder is deleted. That is a snapshot by design, and its Score is not comparable with a tracked one.
 //
 //   node mcp/ruleriq-local.mjs [--env-file .env]
 //
 // Keys come from the environment or a .env file (same lookup as the bridge): OPENAI_API_KEY, ANTHROPIC_API_KEY,
-// GEMINI_API_KEY, PERPLEXITY_API_KEY. An engine without a key is skipped. Nothing is sent anywhere except to
-// the providers you hold keys for. The one optional exception: if you do not pass your own `questions`, the
-// domain is sent to ruleriq.com's free question builder. Pass `questions` to stay fully local.
+// GEMINI_API_KEY, PERPLEXITY_API_KEY. An engine without a key is skipped. The keys go only to their providers.
+// Other network use happens only after the user agrees to the cost, and each can be switched off: the brand's own
+// homepage and /pricing page are read (SSRF-safe fetch from js-pricing-check) for its prices unless you pass
+// `prices` or `skipSiteFetch`, and the readability check runs `npx -y ruleriq-readability` unless you pass
+// `siteReadability` or `skipReadability`. A part that is skipped or fails is reported as not available. If you do
+// not pass your own `questions`, the domain is sent to ruleriq.com's free question builder. Pass `questions` and
+// switch the site steps off to stay fully local apart from the AI providers.
 //
 // Two more tools work on files already on disk and never touch the network or spend anything:
 // ruleriq_score_folder (score an audit folder) and ruleriq_mine_questions (mine buyer questions from transcripts).
@@ -29,9 +35,10 @@ import { findEnvFile, readEnvFile } from "./env.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPTS = path.join(HERE, "..", "skills", "ai-visibility-audit", "scripts");
+const PRICING_CHECK = path.join(HERE, "..", "skills", "js-pricing-check", "scripts", "check.mjs");
 const MINE_SCRIPT = path.join(HERE, "..", "skills", "buyer-question-mining", "scripts", "mine.mjs");
 
-export const LOCAL_VERSION = "0.2.0";
+export const LOCAL_VERSION = "0.3.0";
 export const TOOL_NAME = "ruleriq_snapshot";
 export const SNAPSHOT_LINE = "This is a single snapshot. Track it weekly for free at ruleriq.com, or store results yourself.";
 
@@ -45,7 +52,7 @@ const KEY_NAMES = {
 export const TOOL = {
   name: TOOL_NAME,
   description:
-    "Runs one AI visibility check on this machine with the user's own AI keys: how often ChatGPT, Perplexity, Gemini and Claude name the brand across buyer questions (3 runs each, 90% range), who is named instead, which of the brand's pages are cited and why each lost question was lost. Keeps nothing: it is a snapshot. Call it first with confirmSpend omitted to get the question count and a cost estimate, tell the user, and only call it again with confirmSpend true once they agree. Without `questions`, only the domain is sent to ruleriq.com's free question builder; pass `questions` to stay fully local.",
+    "Runs one AI visibility check on this machine with the user's own AI keys and returns the RulerIQ Score for that single check (0 to 100: Mention 40%, Citation 30%, Prices right 20%, Readability 10%, with its 90% margin of error; a single check, not comparable with a tracked Score), then how often ChatGPT, Perplexity, Gemini and Claude name the brand (3 runs each, 90% range), who is named instead, which pages are cited and why each lost question was lost. One branded price question is added to check the prices the answers state. If a part cannot be measured (no prices found on the site, or the readability check fails or is skipped) the result says so by name and gives no full Score, only the measured parts, labelled as not the Score. Keeps nothing: it is a snapshot. Call it first with confirmSpend omitted to get the question count and a cost estimate, tell the user, and only call it again with confirmSpend true once they agree; only then are the brand's homepage and /pricing page read and the readability check run (skip them with prices / skipSiteFetch and siteReadability / skipReadability). Without `questions`, only the domain is sent to ruleriq.com's free question builder; pass `questions` and skip the site steps to stay fully local apart from the AI providers.",
   inputSchema: {
     type: "object",
     properties: {
@@ -53,7 +60,12 @@ export const TOOL = {
       brand: { type: "string", description: "The brand name as buyers say it. Defaults to the domain's first label." },
       aliases: { type: "array", items: { type: "string" }, description: "Other names the brand goes by." },
       competitors: { type: "array", items: { type: "string" }, description: "Competitor names to look for in the answers." },
-      questions: { type: "array", items: { type: "string" }, description: "Your own buyer questions. Leave out to use RulerIQ's free question builder." },
+      questions: { type: "array", items: { type: "string" }, description: "Your own buyer questions, without the brand's name. Leave out to use RulerIQ's free question builder." },
+      prices: { type: "array", items: { type: "number" }, description: "The brand's monthly plan prices in USD, as on its pricing page. Leave out to read them from the homepage and /pricing after the cost is confirmed." },
+      freePlan: { type: "boolean", description: "With `prices`: true if the brand has a free plan." },
+      skipSiteFetch: { type: "boolean", description: "True to not read the brand's homepage or /pricing page. Without `prices`, Prices right is then not available." },
+      siteReadability: { type: "number", minimum: 0, maximum: 100, description: "The readability score from `npx -y ruleriq-readability <url> --json`, if already run. Leave out to run it after the cost is confirmed." },
+      skipReadability: { type: "boolean", description: "True to not run the readability check. Readability is then not available." },
       runs: { type: "integer", minimum: 1, maximum: 5, description: "Times each question is asked per engine. Default 3." },
       maxUsd: { type: "number", minimum: 0.1, maximum: 50, description: "Stops spending at this many dollars. Default 3." },
       confirmSpend: { type: "boolean", description: "True only after the user has agreed to the estimated cost." },
@@ -70,7 +82,7 @@ export const MINE_TOOL_NAME = "ruleriq_mine_questions";
 export const SCORE_FOLDER_TOOL = {
   name: SCORE_FOLDER_TOOL_NAME,
   description:
-    "Scores an AI visibility audit folder that is already on this machine (brand.json, questions.json and answers/<engine>/<question>-r<run>.md, as the ai-visibility-audit skill writes them). Same scorer as the skill's score.mjs: how often the brand is named with a 90% range per engine, who is named instead, cited domains and why each lost question was lost. Makes no network or AI calls and spends nothing.",
+    "Scores an AI visibility audit folder that is already on this machine (brand.json, questions.json and answers/<engine>/<question>-r<run>.md, as the ai-visibility-audit skill writes them). Same scorers as the skill's score.mjs and score-full.mjs: the RulerIQ Score for that single check when the folder has what it needs (prices in brand.json or site-text.txt, a branded price question with answers, site.json from ruleriq-readability; a missing part is reported as not available, never guessed), then how often the brand is named with a 90% range per engine, who is named instead, cited domains and why each lost question was lost. Makes no network or AI calls and spends nothing.",
   inputSchema: {
     type: "object",
     properties: {
@@ -113,7 +125,7 @@ export function resolveKeys(env = process.env, fileEnv = {}) {
 
 const cleanDomain = (raw) => String(raw ?? "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "").replace(/^www\./i, "").toLowerCase();
 
-export function buildAuditFiles({ domain, brand, aliases = [], competitors = [], questions }) {
+export function buildAuditFiles({ domain, brand, aliases = [], competitors = [], questions }, { priceQuestion } = {}) {
   const host = cleanDomain(domain);
   if (!host || !host.includes(".")) throw new Error("domain must look like acme.com.");
   const name = (brand ?? host.split(".")[0]).trim();
@@ -124,15 +136,21 @@ export function buildAuditFiles({ domain, brand, aliases = [], competitors = [],
       aliases,
       competitors: Object.fromEntries(competitors.map((c) => [c, { aliases: [] }])),
     },
-    questions: questions.map((text, i) => ({ id: `q${String(i + 1).padStart(2, "0")}`, text: String(text), words: "category" })),
+    questions: [
+      ...questions.map((text, i) => ({ id: `q${String(i + 1).padStart(2, "0")}`, text: String(text), words: "category" })),
+      // Branded: checks the prices the answers state (Prices right); never counts toward Mention, Citation or the rates.
+      ...(priceQuestion ? [{ id: "qp1", text: priceQuestion(name, host), words: "category", branded: true }] : []),
+    ],
   };
 }
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 const range = (r) => (r.answers ? `${r.named}/${r.answers} (${pct(r.rate)}, likely ${pct(r.low)} to ${pct(r.high)})` : "no answers");
 
-export function renderSnapshot(result, { quiet = false } = {}) {
-  const lines = [`${result.brand}: named in ${range(result.overall)} of the scored answers (90% range).`];
+export function renderSnapshot(result, { quiet = false, scoreText } = {}) {
+  const lines = [];
+  if (scoreText) lines.push(scoreText, "");
+  lines.push(`${result.brand}: named in ${range(result.overall)} of the scored answers (90% range). This named rate counts each answer once, whatever the position; the Score above also weights position.`);
   for (const [engine, r] of Object.entries(result.byEngine)) lines.push(`- ${engine}: ${range(r)}`);
   const rivals = Object.entries(result.mentionsByBrand).filter(([n]) => n !== result.brand).slice(0, 5);
   if (rivals.length) lines.push(`Named in answers: ${rivals.map(([n, c]) => `${n} ${c}`).join(", ")}.`);
@@ -170,6 +188,57 @@ export function defaultDeps() {
       const { scoreAudit } = await import(path.join(SCRIPTS, "score.mjs"));
       return answersDir ? scoreAudit(dir, answersDir) : scoreAudit(dir);
     },
+    async fullScoreModule() {
+      return import(path.join(SCRIPTS, "score-full.mjs"));
+    },
+    async scoreFull(dir, answersDir, overrides) {
+      const { scoreFullAudit } = await import(path.join(SCRIPTS, "score-full.mjs"));
+      return scoreFullAudit(dir, answersDir ?? path.join(dir, "answers"), overrides);
+    },
+    /** The brand's own homepage and /pricing page, through the plugin's SSRF-safe fetcher; site facts, or null if neither could be read. */
+    async sitePrices(host) {
+      const { fetchRawHtml, visibleText } = await import(PRICING_CHECK);
+      const { jsonLdBlocks, siteFactsFromText } = await import(path.join(SCRIPTS, "score-full.mjs"));
+      const texts = [];
+      const ld = [];
+      for (const url of [`https://${host}/`, `https://${host}/pricing`]) {
+        try {
+          const page = await fetchRawHtml(url);
+          if (page.status < 200 || page.status >= 300) continue;
+          texts.push(visibleText(page.html));
+          ld.push(...jsonLdBlocks(page.html));
+        } catch {}
+      }
+      return texts.length ? siteFactsFromText(texts.join(" "), ld) : null;
+    },
+    /** Runs `npx -y ruleriq-readability https://<host> --json` and returns its 0..100 score, or null. */
+    siteReadability(host) {
+      return new Promise((resolve) => {
+        let out = "";
+        let child;
+        try {
+          child = spawn(process.platform === "win32" ? "npx.cmd" : "npx", ["-y", "ruleriq-readability", `https://${host}`, "--json"], { cwd: os.tmpdir(), stdio: ["ignore", "pipe", "ignore"] });
+        } catch {
+          resolve(null);
+          return;
+        }
+        const timer = setTimeout(() => child.kill(), 120_000);
+        child.stdout.on("data", (d) => (out += d));
+        child.on("error", () => {
+          clearTimeout(timer);
+          resolve(null);
+        });
+        child.on("close", () => {
+          clearTimeout(timer);
+          try {
+            const score = JSON.parse(out).score;
+            resolve(typeof score === "number" ? score : null);
+          } catch {
+            resolve(null);
+          }
+        });
+      });
+    },
     async mineQuestions(argv) {
       const { main: mineMain } = await import(MINE_SCRIPT);
       return mineMain(argv);
@@ -197,23 +266,60 @@ export async function runSnapshot(args, deps = defaultDeps()) {
       return { isError: true, text: `Could not build buyer questions (${error.message}). Pass your own \`questions\` to run fully on this machine.` };
     }
   }
-  const files = buildAuditFiles({ ...args, questions });
+  const full = await deps.fullScoreModule();
+  const givenPrices = (Array.isArray(args.prices) ? args.prices : []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  const fetchSite = givenPrices.length === 0 && args.skipSiteFetch !== true;
+  const givenReadability = args.siteReadability === undefined || args.siteReadability === null ? NaN : Number(args.siteReadability);
+  const runReadability = !Number.isFinite(givenReadability) && args.skipReadability !== true;
+  // The price question only pays off when there are prices to check it against.
+  const files = buildAuditFiles({ ...args, questions }, { priceQuestion: givenPrices.length || fetchSite ? full.PRICE_QUESTION : undefined });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ruleriq-snapshot-"));
   try {
     fs.writeFileSync(path.join(dir, "brand.json"), JSON.stringify(files.brand));
     fs.writeFileSync(path.join(dir, "questions.json"), JSON.stringify(files.questions));
     const childEnv = { ...deps.env, ...keys };
     const plan = await deps.plan(dir, { runs, env: childEnv });
+    const siteSteps = [
+      ...(fetchSite ? [`reads ${files.brand.domain} and ${files.brand.domain}/pricing for its prices`] : []),
+      ...(runReadability ? ["runs the readability check with npx -y ruleriq-readability"] : []),
+    ];
+    const skipped = [
+      ...(!givenPrices.length && !fetchSite ? ["Prices right"] : []),
+      ...(!Number.isFinite(givenReadability) && !runReadability ? ["Readability"] : []),
+    ];
     if (!args.confirmSpend) {
       return {
-        text: `Plan: ${plan.questions} questions x ${runs} runs on ${plan.withKey.length} engine(s) (${plan.withKey.join(", ") || "none"}) = ${plan.jobs.length} answers, about $${plan.estUsd.toFixed(2)} billed by your providers (stops at $${maxUsd.toFixed(2)}).${plan.missing.length ? ` No key for: ${plan.missing.join(", ")}.` : ""} Nothing was sent. Tell the user the cost and call again with confirmSpend true if they agree.`,
+        text: `Plan: ${plan.questions} questions${files.questions.some((q) => q.id === "qp1") ? " (including 1 price question)" : ""} x ${runs} runs on ${plan.withKey.length} engine(s) (${plan.withKey.join(", ") || "none"}) = ${plan.jobs.length} answers, about $${plan.estUsd.toFixed(2)} billed by your providers (stops at $${maxUsd.toFixed(2)}).${plan.missing.length ? ` No key for: ${plan.missing.join(", ")}.` : ""}${siteSteps.length ? ` Once agreed, it also ${siteSteps.join(" and ")} (no AI cost).` : ""}${skipped.length ? ` ${skipped.join(" and ")} will be not available (skipped), so the result will not be a full Score.` : ""} Nothing was sent. Tell the user the cost and call again with confirmSpend true if they agree.`,
       };
     }
     if (plan.withKey.length === 0) return { isError: true, text: "No engine has a key, so there is nothing to ask. Nothing was sent." };
     await deps.runAsk(dir, { runs, maxUsd, env: childEnv });
     const result = await deps.score(dir);
     if (!result.overall.answers) return { isError: true, text: "No answers came back (check the keys and try again). Nothing is stored." };
-    return { text: renderSnapshot(result, { quiet }), structured: { ...result, answers: undefined, cells: undefined } };
+    // Only now, after the spend is confirmed, anything beyond the AI providers: the site pages and the readability check.
+    const host = files.brand.domain;
+    let site = null;
+    let siteNote;
+    if (givenPrices.length) site = full.siteFactsFromPrices(givenPrices, { freePlan: args.freePlan === true });
+    else if (fetchSite) {
+      site = await deps.sitePrices(host).catch(() => null);
+      if (!site) siteNote = `${host} and ${host}/pricing could not be read, so there were no prices to check against`;
+    } else siteNote = "skipped (skipSiteFetch), and no `prices` were given";
+    let readiness = null;
+    let readinessNote;
+    if (Number.isFinite(givenReadability)) readiness = givenReadability;
+    else if (runReadability) {
+      readiness = await deps.siteReadability(host).catch(() => null);
+      if (readiness === null) readinessNote = "the readability check (npx -y ruleriq-readability) could not run; pass siteReadability to supply it";
+    } else readinessNote = "skipped (skipReadability)";
+    const score = await deps.scoreFull(dir, undefined, { site, readiness });
+    if (siteNote && score.reasons?.facts) score.reasons.facts = siteNote;
+    if (readinessNote && score.reasons?.readiness) score.reasons.readiness = readinessNote;
+    const scoreText = full.renderScore(score, { title: full.SCORE_TITLE });
+    return {
+      text: renderSnapshot(result, { quiet, scoreText }),
+      structured: { score: { title: full.SCORE_TITLE, ...score }, ...result, answers: undefined, cells: undefined },
+    };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -232,7 +338,20 @@ export async function runScoreFolder(args, deps = defaultDeps()) {
     return { isError: true, text: `Could not score ${dir} (${error.message}).` };
   }
   if (!result.overall.answers) return { isError: true, text: `No answer files found under ${answersDir ?? path.join(dir, "answers")} (expected <engine>/<question id>-r<run>.md).` };
-  return { text: renderSnapshot(result, { quiet: true }), structured: { ...result, answers: undefined, cells: undefined } };
+  // The Score too, from what the folder holds: brand.json `prices` (and `free_plan`) or site-text.txt for Prices right,
+  // site.json (ruleriq-readability --json) for Readability. A part the folder lacks is reported as not available.
+  let scoreText;
+  let score;
+  try {
+    const full = await deps.fullScoreModule();
+    score = await deps.scoreFull(dir, answersDir);
+    scoreText = full.renderScore(score, { title: full.SCORE_TITLE });
+    if (!score.full) scoreText += "\nTo measure the rest, put the brand's monthly prices in brand.json (\"prices\": [..], \"free_plan\": true|false) or its pricing text in site-text.txt, add a branded price question (\"branded\": true) with its answers, and save `npx -y ruleriq-readability <url> --json` as site.json.";
+    score = { title: full.SCORE_TITLE, ...score };
+  } catch (error) {
+    scoreText = `RulerIQ Score (single check): not available (${error.message}).`;
+  }
+  return { text: renderSnapshot(result, { quiet: true, scoreText }), structured: { ...(score ? { score } : {}), ...result, answers: undefined, cells: undefined } };
 }
 
 export async function runMineQuestions(args, deps = defaultDeps()) {

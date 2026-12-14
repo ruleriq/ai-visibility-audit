@@ -109,3 +109,11 @@ test("sampleSnippets shows counted and uncounted answers from the fixture", () =
   assert.ok(matched[0].snippet);
   assert.ok(unmatched.length >= 1);
 });
+
+test("a name touching a hyphen or underscore is part of a longer word, as in the hosted matcher", async () => {
+  const { firstMentionIndex } = await import("../score.mjs");
+  assert.equal(firstMentionIndex("A pre-Acme era", ["Acme"]), -1);
+  assert.equal(firstMentionIndex("Acme_v2 shipped", ["Acme"]), -1);
+  assert.equal(firstMentionIndex("Try acme.io today", ["Nope"], { domain: "acme.io" }), 4);
+  assert.equal(firstMentionIndex("Jira, then Acme", ["Acme"]), 11);
+});

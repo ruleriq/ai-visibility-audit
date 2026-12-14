@@ -112,3 +112,82 @@ test("matches the shared vectors", async () => {
     if (c.delta !== undefined) assert.equal(r.delta, c.delta);
   }
 });
+
+// Ten questions on two engines, three runs each. An answer agrees with its question, so 60 answers are really
+// about 20 independent observations.
+function correlatedAnswers(namedQuestions) {
+  const answers = [];
+  for (let q = 1; q <= 10; q += 1) {
+    for (const engine of ["chatgpt", "claude"]) {
+      for (let run = 1; run <= 3; run += 1) answers.push({ questionId: `q${q}`, engine, run, named: q <= namedQuestions });
+    }
+  }
+  return answers;
+}
+
+test("files with per-answer detail use the audit skill's clustered method", async () => {
+  const { compareResults, clusteredRate } = await import("../../../ai-visibility-audit/scripts/score.mjs");
+  const before = { answers: correlatedAnswers(3) };
+  const after = { answers: correlatedAnswers(5) };
+  const result = compareRunFiles(JSON.stringify(before), JSON.stringify(after));
+  assert.equal(result.method, "clustered");
+  assert.match(result.methodNote, /clustered bootstrap/);
+  assert.equal(result.overall.before.hits, 18);
+  assert.equal(result.overall.before.runs, 60);
+  assert.equal(result.engines.length, 2);
+
+  // Same numbers as the audit skill's own --compare on the same answers.
+  const side = (answers) => ({
+    answers,
+    overall: clusteredRate(answers),
+    byEngine: Object.fromEntries(["chatgpt", "claude"].map((e) => [e, clusteredRate(answers.filter((a) => a.engine === e))])),
+  });
+  const expected = compareResults(side(before.answers), side(after.answers));
+  assert.equal(result.overall.delta, expected.overall.delta);
+  assert.equal(result.overall.threshold, expected.overall.threshold);
+  assert.equal(result.overall.verdict, expected.overall.verdict);
+});
+
+test("a move the independent-answers range calls real is noise once answers are clustered", () => {
+  const before = { answers: correlatedAnswers(3) };
+  const after = { answers: correlatedAnswers(5) };
+  const plain = compareCounts({ hits: 18, runs: 60 }, { hits: 30, runs: 60 });
+  assert.equal(plain.verdict, "up");
+  const clustered = compareRunFiles(JSON.stringify(before), JSON.stringify(after));
+  assert.equal(clustered.overall.verdict, "no real change");
+  assert.ok(clustered.overall.threshold > plain.threshold);
+});
+
+test("per-answer CSV also uses the clustered method", () => {
+  const csv = (answers) => ["question,engine,run,named", ...answers.map((a) => `${a.questionId},${a.engine},${a.run},${a.named}`)].join("\n");
+  const result = compareRunFiles(csv(correlatedAnswers(3)), csv(correlatedAnswers(5)));
+  assert.equal(result.method, "clustered");
+});
+
+test("aggregate counts and plain counts stay on Wilson and say answers are assumed independent", () => {
+  const rows = (n) => JSON.stringify([{ engine: "chatgpt", promptId: "q1", runs: 50, named: n }]);
+  const result = compareRunFiles(rows(10), rows(15));
+  assert.equal(result.method, "independent");
+  const markdown = renderMarkdown(result);
+  assert.match(markdown, /assuming every answer is independent/);
+  assert.match(markdown, /assumes every answer is independent/);
+
+  const counts = renderMarkdown({ method: "independent", overall: compareCounts(parseCount("8/25"), parseCount("11/25")), engines: [] });
+  assert.match(counts, /assuming every answer is independent/);
+});
+
+test("clustered output names its method and has no em-dashes", () => {
+  const result = compareRunFiles(JSON.stringify({ answers: correlatedAnswers(3) }), JSON.stringify({ answers: correlatedAnswers(5) }));
+  const markdown = renderMarkdown(result);
+  assert.match(markdown, /Method: clustered bootstrap/);
+  assert.doesNotMatch(markdown, /assumes every answer is independent/);
+  assert.doesNotMatch(markdown, /—/);
+});
+
+test("one file with detail and one without falls back to counts with a warning", () => {
+  const detailed = JSON.stringify({ answers: correlatedAnswers(3) });
+  const aggregated = JSON.stringify([{ engine: "chatgpt", promptId: "q1", runs: 60, named: 30 }]);
+  const result = compareRunFiles(detailed, aggregated);
+  assert.equal(result.method, "independent");
+  assert.match(result.warnings.join(" "), /per-answer detail/);
+});

@@ -4,13 +4,29 @@
 //   node diff.mjs --before-hits 8/25 --after-hits 11/25 [--json]
 //   node diff.mjs --before before.json --after after.csv [--json]
 //
-// Counts only: it treats every answer as an independent observation (90% Wilson interval) and applies the
-// combined-margin rule RulerIQ's Score uses (a move counts only when it is larger than the two margins combined).
-// That makes its range narrower than the audit skill's, which resamples question x engine cells because the runs of
-// one question are closely related. For two audit folders use `score.mjs --compare old/results.json new/results.json`
-// in the ai-visibility-audit skill. No AI model, no network.
+// Two methods, chosen by what the input holds:
+//   - Run files with per-answer detail (a question, an engine and named true/false for each answer, as in the
+//     audit skill's results.json): the same clustered method as the audit skill's `score.mjs --compare`
+//     (two-level bootstrap over question x engine cells, then runs), imported from that script. The runs of one
+//     question are closely related, so this range is wider and honest about it.
+//   - Plain counts ("8/25 vs 11/25", or rows with no question and engine detail): a 90% Wilson interval that
+//     ASSUMES EVERY ANSWER IS INDEPENDENT. That is optimistic: it can call a move real that the clustered method
+//     calls noise. Say so when you quote it.
+// Both apply the combined-margin rule RulerIQ's Score uses (a move counts only when it is larger than the two
+// margins combined). No AI model, no network. Needs ../../ai-visibility-audit/scripts/score.mjs for the clustered
+// method (the skills are published together); counts mode works without it.
 
 import fs from "node:fs";
+
+// A variable specifier with bundler-ignore hints: the hosted copy of this file (apps/web/src/lib/skills) uses only
+// compareCounts, and must not make the web build resolve a path that does not exist there.
+const AUDIT_SCORE = "../../ai-visibility-audit/scripts/score.mjs";
+let audit = null;
+try {
+  audit = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ AUDIT_SCORE);
+} catch {
+  // Published without the audit skill: counts mode still works, per-answer files say what is missing.
+}
 
 export const Z90 = 1.6449;
 const round1 = (value) => Math.round(value * 10) / 10;
@@ -59,7 +75,7 @@ function lowerKeys(row) {
 const HIT_KEYS = ["hits", "named", "count", "mentions", "value"];
 const RUN_KEYS = ["runs", "total", "n", "answers", "samples"];
 const ENGINE_KEYS = ["engine", "model", "platform"];
-const PROMPT_KEYS = ["promptid", "questionid", "id", "prompt"];
+const PROMPT_KEYS = ["promptid", "questionid", "question", "id", "prompt"];
 
 function pick(row, keys) {
   for (const key of keys) {
@@ -80,6 +96,7 @@ function normalizeRow(raw) {
       runs: 1,
       engine: engine === undefined ? "all" : String(engine),
       promptId: promptId === undefined ? null : String(promptId),
+      perAnswer: true,
     };
   }
 
@@ -95,6 +112,7 @@ function normalizeRow(raw) {
     runs,
     engine: engine === undefined ? "all" : String(engine),
     promptId: promptId === undefined ? null : String(promptId),
+    perAnswer: runs === 1,
   };
 }
 
@@ -228,9 +246,66 @@ export function compareCounts(before, after) {
   };
 }
 
+const COUNTS_METHOD = "Wilson interval over answers, assuming every answer is independent (optimistic: the runs of one question are related)";
+const CLUSTERED_METHOD = "clustered bootstrap over question x engine cells, then runs (same as the audit skill's score.mjs --compare)";
+
+/** True when every row is one answer that says which question and engine it came from. */
+export function hasAnswerDetail(rows) {
+  return rows.length > 0 && rows.every((row) => row.perAnswer && row.promptId !== null && row.engine !== "all");
+}
+
+const toAnswers = (rows) => rows.map((row) => ({ questionId: row.promptId, engine: row.engine, named: row.hits > 0 }));
+
+function clusteredSide(answers) {
+  const byEngine = {};
+  for (const engine of new Set(answers.map((a) => a.engine))) {
+    byEngine[engine] = audit.clusteredRate(answers.filter((a) => a.engine === engine));
+  }
+  return { answers, overall: audit.clusteredRate(answers), byEngine, excludedQuestions: [] };
+}
+
+const asCount = (r) => ({
+  hits: r.named,
+  runs: r.answers,
+  rate: round1(r.rate * 100),
+  low: round1(r.low * 100),
+  high: round1(r.high * 100),
+});
+const asVerdict = (c) => ({ before: asCount(c.before), after: asCount(c.after), delta: c.delta, threshold: c.threshold, verdict: c.verdict });
+
+/** Clustered comparison of two lists of per-answer rows, through the audit skill's compareResults. */
+export function compareAnswerRows(beforeRows, afterRows) {
+  if (!audit) {
+    throw new Error(
+      "Per-answer files use the audit skill's clustered method, but ../../ai-visibility-audit/scripts/score.mjs was not found. Install the audit skill next to this one, or pass plain counts.",
+    );
+  }
+  const c = audit.compareResults(clusteredSide(toAnswers(beforeRows)), clusteredSide(toAnswers(afterRows)));
+  const engines = Object.entries(c.engines)
+    .map(([engine, x]) => ({ engine, ...asVerdict(x) }))
+    .sort((a, b) => a.engine.localeCompare(b.engine));
+  const beforeEngines = new Set(beforeRows.map((r) => r.engine));
+  const afterEngines = new Set(afterRows.map((r) => r.engine));
+  return {
+    method: "clustered",
+    methodNote: CLUSTERED_METHOD,
+    overall: asVerdict(c.overall),
+    engines,
+    engineChanges: {
+      onlyBefore: [...beforeEngines].filter((e) => !afterEngines.has(e)).sort(),
+      onlyAfter: [...afterEngines].filter((e) => !beforeEngines.has(e)).sort(),
+    },
+    warnings: c.warnings,
+  };
+}
+
 export function compareRunFiles(beforeInput, afterInput) {
-  const before = aggregate(parseRunData(beforeInput, "Before"));
-  const after = aggregate(parseRunData(afterInput, "After"));
+  const beforeRows = parseRunData(beforeInput, "Before");
+  const afterRows = parseRunData(afterInput, "After");
+  if (hasAnswerDetail(beforeRows) && hasAnswerDetail(afterRows)) return compareAnswerRows(beforeRows, afterRows);
+
+  const before = aggregate(beforeRows);
+  const after = aggregate(afterRows);
   const overall = compareCounts(before.overall, after.overall);
 
   const engines = [];
@@ -239,13 +314,18 @@ export function compareRunFiles(beforeInput, afterInput) {
   }
   const onlyBefore = [...before.engines.keys()].filter((key) => !after.engines.has(key)).sort();
   const onlyAfter = [...after.engines.keys()].filter((key) => !before.engines.has(key)).sort();
-  return { overall, engines, engineChanges: { onlyBefore, onlyAfter } };
+  const warnings = [];
+  if (hasAnswerDetail(beforeRows) !== hasAnswerDetail(afterRows)) {
+    warnings.push("Only one file has per-answer detail (question, engine, one row per answer), so the clustered method could not be used.");
+  }
+  return { method: "independent", methodNote: COUNTS_METHOD, overall, engines, engineChanges: { onlyBefore, onlyAfter }, warnings };
 }
 
 const pct = (value) => `${value.toFixed(1)}%`;
 
 export function renderMarkdown(result, { beforeSource = "before", afterSource = "after" } = {}) {
-  const { overall, engines, engineChanges } = result;
+  const { overall, engines, engineChanges, warnings = [] } = result;
+  const clustered = result.method === "clustered";
   const direction =
     overall.verdict === "up" ? "up" : overall.verdict === "down" ? "down" : "no real change";
   const sign = overall.delta > 0 ? "+" : "";
@@ -278,7 +358,9 @@ export function renderMarkdown(result, { beforeSource = "before", afterSource = 
     `Before: ${beforeSource}`,
     `After: ${afterSource}`,
     "",
-    "| | Named | Runs | Rate | 90% range |",
+    `Method: ${result.methodNote ?? COUNTS_METHOD}.`,
+    "",
+    `| | Named | ${clustered ? "Answers" : "Runs"} | Rate | 90% range |`,
     "|---|---|---|---|---|",
     `| Before | ${overall.before.hits} | ${overall.before.runs} | ${pct(overall.before.rate)} | ${pct(overall.before.low)} - ${pct(overall.before.high)} |`,
     `| After | ${overall.after.hits} | ${overall.after.runs} | ${pct(overall.after.rate)} | ${pct(overall.after.low)} - ${pct(overall.after.high)} |`,
@@ -298,8 +380,15 @@ export function renderMarkdown(result, { beforeSource = "before", afterSource = 
           "",
         ]
       : []),
+    ...warnings.map((warning) => `Warning: ${warning}`),
+    ...(warnings.length ? [""] : []),
     "### Limits",
     "",
+    ...(clustered
+      ? []
+      : [
+          "- This range assumes every answer is independent. Answers to the same question are related, so the true range is wider than shown. For files with a question, an engine and one row per answer, the clustered method is used instead.",
+        ]),
     "- These are 90% intervals, not guarantees. About 1 in 10 intervals from the same process would miss the true value.",
     "- More runs and more questions narrow the band. Repeating the same small sample does not.",
     "- A real move in mentions is not proof of a move in revenue, pipeline or citations.",
@@ -314,7 +403,9 @@ function usage() {
     "Usage: node diff.mjs --before-hits 8/25 --after-hits 11/25 [--json]",
     "       node diff.mjs --before before.json --after after.csv [--json]",
     "",
-    "Computes 90% confidence intervals and says whether the move is up, down or no real change.",
+    "Computes 90% intervals and says whether the move is up, down or no real change.",
+    "Files with one row per answer (question, engine, named) use the audit skill's clustered method;",
+    "plain counts use a Wilson interval that assumes every answer is independent.",
     "No AI model, no network, no dependencies.",
   ].join("\n");
 }
@@ -383,9 +474,12 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
       beforeSource = args.beforeHits;
       afterSource = args.afterHits;
       result = {
+        method: "independent",
+        methodNote: COUNTS_METHOD,
         overall: compareCounts(parseCount(args.beforeHits), parseCount(args.afterHits)),
         engines: [],
         engineChanges: { onlyBefore: [], onlyAfter: [] },
+        warnings: [],
       };
     } else {
       beforeSource = args.before;

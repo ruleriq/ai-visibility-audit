@@ -18,13 +18,21 @@ claude mcp add ruleriq-local -- node "$(pwd)/mcp/ruleriq-local.mjs" --env-file "
 
 Then ask: *"run a RulerIQ snapshot for example.com"*. It tells you the cost first and asks before it spends. Set `RULERIQ_QUIET=1` to drop the one-line reminder at the end of a result.
 
+The result leads with **RulerIQ Score (single check)**: the 0 to 100 Score (40% Mention, 30% Citation, 20% Prices right, 10% Readability) with its parts and 90% margin of error, computed by the published method and the same bootstrap as the hosted Score (`packages/engine/test/open-score-parity.test.ts` pins the two together). It is a single check, so it is not comparable with a tracked Score (more questions, more runs, scheduled). Then come the named rate with its range, who is named instead, sources cited and why each question was lost.
+
+How it differs from a hosted check, so you can read the number fairly:
+- One branded price question is added. After you agree to the cost, the brand's homepage and `/pricing` are read (with the same SSRF-safe fetcher as `js-pricing-check`) for its prices, and `npx -y ruleriq-readability` measures Readability. Pass `prices`, `siteReadability`, `skipSiteFetch` or `skipReadability` to control that. A part that cannot be measured is shown as **not available**, and the Score is then not given: only the measured parts, with their weights rescaled, labelled as not the Score. The hosted check scores Prices right at 50 when a site states no price; this one does not guess.
+- Site prices come from the visible text and JSON-LD of those two pages, not the hosted page parser.
+- No adaptive extra runs where answers disagree, and no scheduled history, tracked competitors, keyword data or verified fixes: those are the hosted tiers.
+- A question that uses the brand's name in lowercase (an ordinary-word brand like Linear: "a linear workflow") is left out of Mention and Citation here; the hosted check scores it. Competitors are matched by name only, as in the hosted scan; `not_confused_with` is an open-only guard.
+
 ## The ladder
 
-Run the open-source MCP to see how often AI names you today. Create a free account to track it weekly. Upgrade for keyword data and a fix plan.
+Run the open-source MCP to get your Score for today. Create a free account to track it weekly. Upgrade for keyword data and a fix plan.
 
 | Rung | Price | Answers | What you get |
 |---|---|---|---|
-| **Self-hosted** (this repo) | $0 | Where do I stand today? | The MCP server above, with your own AI keys. How often AI names you, with a 90% range, which of the competitors you list are named, sources cited. Not the 0 to 100 Score, and no site or price checks (the skills do those). No account; nothing is stored. A snapshot by design. |
+| **Self-hosted** (this repo) | $0 | Where do I stand today? | The MCP server above, with your own AI keys. A 0 to 100 Score for a single check with its margin of error (not comparable with a tracked Score), how often AI names you with a 90% range, which of the competitors you list are named, sources cited. No account; nothing is stored. A snapshot by design. |
 | **Free** (hosted account) | $0 | Is it moving? | Everything in Self-hosted, run by us on your keys, plus saved history: weekly checks, a trend line, your full fix list and verified fixes. One brand, 25 buyer questions. Scheduled checks pause after 30 days without a visit; you can always run a check now, and your history is kept. The last 90 days show; older checks are kept and appear when you upgrade. |
 | **Growth, Growth Daily, Agency** | From $129/mo | What should I fix next? | Bundled keyword and search data (DataForSEO), tracked competitors, the full prioritized fix plan, all four engines on our keys, and up to 10 brands on Agency. Our keys are included, or bring your own AI keys for a lower price. |
 
@@ -65,7 +73,7 @@ Want the trend line? [Create a free account](https://ruleriq.com/connect). Compa
 | `ai-visibility-audit` | Scoring is offline. Collecting answers calls the AI providers with your own keys; the site step uses `npx` and fetches your site; questions come from ruleriq.com unless you pass your own. |
 | `ruleriq-mcp` (public repo) | Needs the network: a workflow for the hosted server. It has no code; any provider keys sent go through the bundled bridge to ruleriq.com. |
 | `ai-readability-audit` (public repo) | Needs the network: fetches your site and downloads the CLI with `npx` (not pinned; Node 22 or later). |
-| `ruleriq-local` (the self-hosted MCP server) | Calls only the AI providers you hold keys for; questions come from ruleriq.com unless you pass your own. `ruleriq_score_folder` and `ruleriq_mine_questions` are offline. |
+| `ruleriq-local` (the self-hosted MCP server) | Your keys go only to the AI providers you hold them for; questions come from ruleriq.com unless you pass your own. After you confirm the cost it also reads the brand's homepage and `/pricing` (SSRF-safe) and runs `npx -y ruleriq-readability`, unless you pass `prices`, `siteReadability` or the skip flags. `ruleriq_score_folder` and `ruleriq_mine_questions` are offline. |
 
 ## Local skills vs. the hosted server
 

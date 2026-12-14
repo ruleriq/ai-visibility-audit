@@ -78,7 +78,8 @@ export function isAmbiguousName(name) {
 }
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const boundary = (body, flags) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, flags);
+// Same word boundaries as the hosted matcher (mentions.ts): a name touching a letter, digit, underscore or hyphen is part of a longer word.
+const boundary = (body, flags) => new RegExp(`(?<![\\w-])(?:${body})(?![\\w-])`, flags);
 
 // Verbs that, right after a sentence-initial name, mark it as a product ("Linear is a…"). Mirrors mentions.ts.
 const PRODUCT_VERB =
@@ -103,19 +104,41 @@ function readsAsEntity(text, i, len, name, context) {
   return context.some((c) => c && c.toLowerCase() !== name.toLowerCase() && boundary(esc(c), "iu").test(sentence));
 }
 
-/** Does this text mention any of the names? Ordinary-word names count only when used as a name. */
-function mentions(text, names, { ambiguous, excludePhrases = [], context = [] } = {}) {
+/**
+ * Index of the first mention of any of the names (or of `domain`, which always counts), or -1. Ordinary-word names
+ * count only when used as a name. A match inside an excluded phrase, or in a sentence containing one of `avoid`
+ * (a different company with the same name), does not count. Same rules as the hosted firstMention (mentions.ts).
+ */
+export function firstMentionIndex(text, names, { ambiguous, excludePhrases = [], context = [], domain, avoid = [] } = {}) {
   const inExcluded = (i, len) =>
     excludePhrases.some((p) => p && [...text.matchAll(new RegExp(esc(p.trim()), "gi"))].some((m) => m.index <= i && i + len <= m.index + m[0].length));
+  const avoided = (i) => {
+    if (!avoid.length) return false;
+    const start = Math.max(text.lastIndexOf("\n", i - 1), ...[". ", "! ", "? "].map((p) => text.lastIndexOf(p, i - 1))) + 1;
+    const rest = text.slice(i).search(/[.!?](\s|$)|\n/);
+    const sentence = text.slice(start, rest === -1 ? undefined : i + rest + 1).toLowerCase();
+    return avoid.some((t) => sentence.includes(t));
+  };
+  let best = -1;
+  const take = (i) => {
+    if (i >= 0 && (best === -1 || i < best)) best = i;
+  };
+  const first = (re, ok = () => true) => {
+    for (const m of text.matchAll(re)) if (!inExcluded(m.index, m[0].length) && !avoided(m.index) && ok(m.index, m[0].length)) return m.index;
+    return -1;
+  };
+  if (domain) take(first(boundary(esc(domain), "giu")));
   for (const n of names.filter(Boolean)) {
     const amb = ambiguous ?? isAmbiguousName(n);
     const cased = amb && !/[A-Z]/.test(n) ? n[0].toUpperCase() + n.slice(1) : n;
-    for (const m of text.matchAll(boundary(esc(cased), amb ? "gu" : "giu"))) {
-      if (inExcluded(m.index, m[0].length)) continue;
-      if (!amb || readsAsEntity(text, m.index, m[0].length, n, context)) return true;
-    }
+    take(first(boundary(esc(cased), amb ? "gu" : "giu"), amb ? (i, len) => readsAsEntity(text, i, len, n, context) : undefined));
   }
-  return false;
+  return best;
+}
+
+/** Does this text mention any of the names? Ordinary-word names count only when used as a name. */
+function mentions(text, names, opts = {}) {
+  return firstMentionIndex(text, names, opts) >= 0;
 }
 const hostOf = (domain) =>
   String(domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
@@ -140,7 +163,7 @@ export function names(text, brandNames, notConfusedWith = [], opts = {}) {
   return sentences(text).some((s) => mentions(s, brandNames, opts) && !avoid.some((t) => s.toLowerCase().includes(t)));
 }
 
-const brandOpts = (brand) => ({
+export const brandOpts = (brand) => ({
   ambiguous: typeof brand.ambiguous === "boolean" ? brand.ambiguous : undefined,
   excludePhrases: brand.exclude_phrases || [],
   context: [brand.category, ...Object.keys(brand.competitors || {})].filter(Boolean),
