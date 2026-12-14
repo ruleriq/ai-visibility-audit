@@ -8,9 +8,12 @@ license: MIT
 
 AI answers change from run to run. A score that moves from 32% to 44% can look like progress and still be the same brand with a luckier sample. This skill does the arithmetic that separates a real move from noise, and says so plainly.
 
-It is deterministic: no AI model, no network, no dependencies. It applies the combined-margin rule RulerIQ's Score uses (a move counts only when it is larger than the two 90% margins combined, as the square root of the sum of squares) to a 90% Wilson interval over the counts you give it.
+It is deterministic: no AI model, no network, no dependencies. It applies the combined-margin rule RulerIQ's Score uses (a move counts only when it is larger than the two 90% margins combined, as the square root of the sum of squares). The range under each side depends on what you give it:
 
-**Two audit folders from `ai-visibility-audit`?** Use that skill's own comparison instead: `node <ai-visibility-audit folder>/scripts/score.mjs --compare audit/results.json audit/results-answers-<date>.json`. It leaves out questions that name the brand and uses the clustered range that skill reports. This script treats every answer as independent, so on the same data its range is narrower and it can call a move real when the audit's own comparison says no real change. If the two disagree, report the audit's.
+- **Run files with one row per answer** (a question, an engine and named true/false, as in the audit skill's `results.json`): the clustered method, imported from `../ai-visibility-audit/scripts/score.mjs`, the same one as `score.mjs --compare`. It resamples question x engine cells, then runs within each cell, because the answers to one question are closely related. Needs the audit skill installed next to this one.
+- **Plain counts** (`8/25` vs `11/25`) or aggregated rows with no per-answer detail: a 90% Wilson interval that **assumes every answer is independent**. That is optimistic, so its range is narrower and it can call a move real that the clustered method calls noise. Say so when you quote it.
+
+**Two audit folders from `ai-visibility-audit`?** Pass their `results.json` files as `--before` and `--after`: they carry the answers, so this script uses the clustered method and leaves out questions that name the brand, and agrees with `node <ai-visibility-audit folder>/scripts/score.mjs --compare audit/results.json audit/results-answers-<date>.json`. If the two ever disagree, report the audit's.
 
 ## Rules
 
@@ -30,7 +33,7 @@ Use either:
   - `{ "hits": 8, "runs": 25 }`
   - `[{ "engine": "chatgpt", "promptId": "q1", "runs": 3, "named": 1 }]`
   - `{ "cells": [{ "engine": "chatgpt", "promptId": "q1", "runs": 3, "named": 1 }] }`
-  - `{ "answers": [{ "named": true }, { "named": false }] }`
+  - `{ "answers": [{ "questionId": "q1", "engine": "chatgpt", "run": 1, "named": true }] }` (per-answer detail: clustered method)
 
   Accepted CSV:
 
@@ -39,6 +42,16 @@ Use either:
   chatgpt,q1,3,1
   chatgpt,q2,3,0
   ```
+
+  One row per answer (`runs` of 1, with `question` or `promptId`, `engine` and `named`) also counts as per-answer detail, in JSON or CSV:
+
+  ```csv
+  question,engine,run,named
+  q1,chatgpt,1,true
+  q1,chatgpt,2,false
+  ```
+
+  If either file lacks that detail, both fall back to the independent-answers Wilson method and the output warns.
 
   `hits`, `count`, `mentions` and `named` all work for the numerator. `runs`, `total`, `n`, `answers` and `samples` all work for the denominator.
 
@@ -56,7 +69,7 @@ Add `--json` for a structured result.
 
 ## Step 3: Report it
 
-Quote the verdict and the table the script prints. If the verdict is `no real change`, say that first, not at the end. A 12 point move on 25 answers can sit inside a margin of about 21 points, and telling the user that is more useful than a fake win.
+Quote the verdict, the table and the `Method:` line the script prints. For plain counts, say the range assumes independent answers. If the verdict is `no real change`, say that first, not at the end. A 12 point move on 25 answers can sit inside a margin of about 21 points, and telling the user that is more useful than a fake win.
 
 If the move is real, name the direction and the combined margin it cleared. Then check the confounders before recommending action: a different question set, an engine or model change, a new market, or a different number of runs.
 
