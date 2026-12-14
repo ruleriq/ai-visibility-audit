@@ -1,0 +1,9 @@
+{
+  "_note": "Shared test vectors. The plugin script and its hosted copy (apps/web/src/lib/skills/score-noise-check.mjs) must both produce these results, so the two cannot drift.",
+  "compareCounts": [
+    { "before": "8/25", "after": "11/25", "verdict": "no real change", "delta": 12 },
+    { "before": "8/25", "after": "20/25", "verdict": "up" },
+    { "before": "20/25", "after": "8/25", "verdict": "down" },
+    { "before": "1/3", "after": "2/3", "verdict": "no real change" }
+  ]
+}

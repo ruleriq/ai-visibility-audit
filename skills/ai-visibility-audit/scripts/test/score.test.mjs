@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { names, scoreAudit, wilson } from "../score.mjs";
+import fs from "node:fs";
+import { COMMON_WORDS, compareResults, names, sampleSnippets, scoreAudit, wilson } from "../score.mjs";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixture");
 
@@ -73,4 +74,38 @@ test("the 90% range treats runs of one question as related, so it is wider than 
   const none = clusteredRate(answers.map((a) => ({ ...a, named: false })));
   assert.equal(none.low, 0);
   assert.ok(none.high > 0.15);
+});
+
+// Only in the RulerIQ monorepo: the public plugin repo has no packages/ folder, so the check skips there.
+const HOSTED_WORDS = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../../../../packages/engine/src/parse/commonWords.ts");
+test("COMMON_WORDS matches packages/engine/src/parse/commonWords.ts", { skip: !fs.existsSync(HOSTED_WORDS) && "monorepo only" }, () => {
+  const ts = fs.readFileSync(HOSTED_WORDS, "utf8");
+  const body = ts.match(/const WORDS = `([\s\S]*?)`/)[1];
+  const hosted = new Set(body.split(/\s+/).filter(Boolean));
+  assert.deepEqual([...COMMON_WORDS].sort(), [...hosted].sort());
+});
+
+test("compareResults uses the combined margin and flags a different question set", () => {
+  const mk = (named, answers, low, high, ids) => ({
+    overall: { named, answers, rate: named / answers, low, high },
+    byEngine: { claude: { named, answers, rate: named / answers, low, high } },
+    excludedQuestions: [],
+    answers: ids.map((questionId) => ({ questionId })),
+  });
+  const a = mk(6, 30, 0.1, 0.32, ["q1", "q2"]);
+  const b = mk(9, 30, 0.2, 0.42, ["q1", "q2"]);
+  const same = compareResults(a, b);
+  assert.equal(same.overall.delta, 10);
+  assert.equal(same.overall.verdict, "no real change"); // margin about 15.6 points
+  assert.deepEqual(same.warnings, []);
+  const big = compareResults(a, mk(24, 30, 0.65, 0.92, ["q1", "q2", "q3"]));
+  assert.equal(big.overall.verdict, "up");
+  assert.equal(big.warnings.length, 1);
+});
+
+test("sampleSnippets shows counted and uncounted answers from the fixture", () => {
+  const { matched, unmatched } = sampleSnippets(dir);
+  assert.equal(matched.length, 1);
+  assert.ok(matched[0].snippet);
+  assert.ok(unmatched.length >= 1);
 });

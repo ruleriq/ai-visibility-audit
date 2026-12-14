@@ -89,3 +89,26 @@ test("main rejects mixing counts and files", async () => {
   assert.equal(code, 1);
   assert.match(err, /both --before-hits and --after-hits/);
 });
+
+test("a results.json drops questions listed under excludedQuestions", async () => {
+  const { parseRunData } = await import("../diff.mjs");
+  const rows = parseRunData({
+    excludedQuestions: ["q3"],
+    answers: [
+      { questionId: "q1", engine: "claude", named: true },
+      { questionId: "q3", engine: "claude", named: true },
+    ],
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].promptId, "q1");
+});
+
+test("matches the shared vectors", async () => {
+  const fs = await import("node:fs");
+  const v = JSON.parse(fs.readFileSync(new URL("./vectors.json", import.meta.url), "utf8"));
+  for (const c of v.compareCounts) {
+    const r = compareCounts(parseCount(c.before), parseCount(c.after));
+    assert.equal(r.verdict, c.verdict, `${c.before} to ${c.after}`);
+    if (c.delta !== undefined) assert.equal(r.delta, c.delta);
+  }
+});

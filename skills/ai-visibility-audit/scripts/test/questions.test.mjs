@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fetchBuyerQuestions, toAuditQuestions, writeQuestions } from "../questions.mjs";
+import { fetchBuyerQuestions, splitScored, toAuditQuestions, writeQuestions } from "../questions.mjs";
 
 const payload = {
   domain: "lumenauth.dev",
@@ -20,17 +20,15 @@ const payload = {
 test("maps RulerIQ questions to the skill's questions.json shape", () => {
   const questions = toAuditQuestions(payload);
   assert.deepEqual(questions, [
-    { id: "p-disc-1", text: "What is the best authentication API in 2026?", words: "category", kind: "discovery" },
+    { id: "p-disc-1", text: "What is the best authentication API in 2026?", kind: "discovery" },
     {
       id: "p-comp-1",
       text: "Lumen Auth vs Keystone: which should I choose?",
-      words: "category",
       kind: "comparison",
     },
     {
       id: "p-brand-1",
       text: "How much does Lumen Auth cost per month?",
-      words: "category",
       kind: "branded",
       branded: true,
     },
@@ -105,4 +103,11 @@ test("writeQuestions creates the audit folder and a parseable file", () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("splitScored uses the scorer's rule: brand-naming comparison questions are fact checks, not scored", () => {
+  const questions = toAuditQuestions(payload);
+  const { scored, factChecks } = splitScored(questions, { brand: payload.brand, domain: payload.domain });
+  assert.deepEqual(scored.map((q) => q.id), ["p-disc-1"]);
+  assert.deepEqual(factChecks.map((q) => q.id), ["p-comp-1", "p-brand-1"]);
 });

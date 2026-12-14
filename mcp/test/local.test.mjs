@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { SNAPSHOT_LINE, TOOL_NAME, buildAuditFiles, defaultDeps, handleMessage, renderSnapshot, resolveKeys, runSnapshot } from "../ruleriq-local.mjs";
+import { MINE_TOOL_NAME, SCORE_FOLDER_TOOL_NAME, SNAPSHOT_LINE, TOOL_NAME, runMineQuestions, runScoreFolder, buildAuditFiles, defaultDeps, handleMessage, renderSnapshot, resolveKeys, runSnapshot } from "../ruleriq-local.mjs";
 
 function fakeDeps({ env = { OPENAI_API_KEY: "sk-test" }, answers = ["Acme is a solid pick. Beta and Gamma also exist.", "Beta is the leader."] } = {}) {
   const seen = { asked: 0, dirs: [], fetched: 0 };
@@ -87,12 +88,58 @@ test("files are built from the domain, with stable question ids", () => {
   assert.throws(() => buildAuditFiles({ domain: "nope", questions: [] }), /acme\.com/);
 });
 
-test("the MCP handshake lists exactly one tool and rejects unknown calls", async () => {
+test("the MCP handshake lists the three tools and rejects unknown calls", async () => {
   const init = await handleMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
   assert.equal(init.result.serverInfo.name, "ruleriq-local");
   const list = await handleMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-  assert.deepEqual(list.result.tools.map((t) => t.name), [TOOL_NAME]);
+  assert.deepEqual(list.result.tools.map((t) => t.name), [TOOL_NAME, SCORE_FOLDER_TOOL_NAME, MINE_TOOL_NAME]);
   const bad = await handleMessage({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "nope" } });
   assert.equal(bad.error.code, -32602);
   assert.equal(await handleMessage({ jsonrpc: "2.0", method: "notifications/initialized" }), null);
+});
+
+const FIXTURE = new URL("../../skills/ai-visibility-audit/scripts/test/fixture", import.meta.url).pathname;
+const MINE_VECTORS = JSON.parse(fs.readFileSync(new URL("../../skills/buyer-question-mining/scripts/test/vectors.json", import.meta.url), "utf8"));
+
+test("score_folder scores an audit folder like score.mjs and stays local", async () => {
+  const out = await runScoreFolder({ dir: FIXTURE });
+  assert.ok(!out.isError, out.text);
+  assert.match(out.text, /Lumen Auth: named in 1\/7/);
+  assert.ok(!out.text.includes(SNAPSHOT_LINE));
+  const direct = (await defaultDeps().score(FIXTURE)).overall;
+  assert.equal(out.structured.overall.named, direct.named);
+  assert.equal(out.structured.overall.answers, direct.answers);
+});
+
+test("score_folder explains a folder that is not an audit", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rl-empty-"));
+  try {
+    const out = await runScoreFolder({ dir });
+    assert.equal(out.isError, true);
+    assert.match(out.text, /brand\.json not found/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mine_questions returns the shared-vector result and redacts emails", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rl-mine-"));
+  try {
+    for (const d of MINE_VECTORS.docs) fs.writeFileSync(path.join(dir, d.name), d.text);
+    const out = await runMineQuestions({ paths: [dir], ...MINE_VECTORS.options });
+    assert.ok(!out.isError, out.text);
+    assert.equal(out.structured.documents, MINE_VECTORS.expect.documents);
+    assert.match(out.structured.discovery[0].question, new RegExp(MINE_VECTORS.expect.topQuestionPattern, "i"));
+    assert.equal(out.structured.discovery[0].documents, MINE_VECTORS.expect.topQuestionDocuments);
+    assert.ok(!out.text.includes("sam@example.com"));
+    assert.match(out.text, /Discovery questions/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mine_questions needs paths and reports missing files as an error", async () => {
+  assert.equal((await runMineQuestions({ paths: [] })).isError, true);
+  const out = await runMineQuestions({ paths: ["/nonexistent/ruleriq-nothing"] });
+  assert.equal(out.isError, true);
 });

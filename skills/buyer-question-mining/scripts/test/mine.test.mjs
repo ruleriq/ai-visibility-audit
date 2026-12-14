@@ -47,3 +47,12 @@ test("subtitle timestamps are dropped and the CLI runs end to end", () => {
   assert.match(fs.readFileSync(out, "utf8"), /best AEO tool/);
   assert.throws(() => main([]), /at least one/);
 });
+
+test("matches the shared vectors", async () => {
+  const v = JSON.parse(fs.readFileSync(new URL("./vectors.json", import.meta.url), "utf8"));
+  const r = mine(v.docs, v.options);
+  assert.equal(r.documents, v.expect.documents);
+  assert.match(r.discovery[0].question, new RegExp(v.expect.topQuestionPattern, "i"));
+  assert.equal(r.discovery[0].documents, v.expect.topQuestionDocuments);
+  assert.ok(r.branded.some((q) => new RegExp(v.expect.brandedPattern).test(q.question)));
+});

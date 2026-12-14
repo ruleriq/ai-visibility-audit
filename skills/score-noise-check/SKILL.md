@@ -8,7 +8,9 @@ license: MIT
 
 AI answers change from run to run. A score that moves from 32% to 44% can look like progress and still be the same brand with a luckier sample. This skill does the arithmetic that separates a real move from noise, and says so plainly.
 
-It is deterministic: no AI model, no network, no dependencies. It uses the same 90% Wilson interval and combined-margin rule as RulerIQ's Score.
+It is deterministic: no AI model, no network, no dependencies. It applies the combined-margin rule RulerIQ's Score uses (a move counts only when it is larger than the two 90% margins combined, as the square root of the sum of squares) to a 90% Wilson interval over the counts you give it.
+
+**Two audit folders from `ai-visibility-audit`?** Use that skill's own comparison instead: `node <ai-visibility-audit folder>/scripts/score.mjs --compare audit/results.json audit/results-answers-<date>.json`. It leaves out questions that name the brand and uses the clustered range that skill reports. This script treats every answer as independent, so on the same data its range is narrower and it can call a move real when the audit's own comparison says no real change. If the two disagree, report the audit's.
 
 ## Rules
 
@@ -16,8 +18,8 @@ It is deterministic: no AI model, no network, no dependencies. It uses the same 
 - **Use 90% intervals, not 95%.** Say "90%" in the report. A 90% interval is narrower and matches the product.
 - **Compare like with like.** The same question set, the same engines and the same model. If any of those changed, say so before interpreting the number.
 - **Do not p-hack.** Do not keep re-slicing until something looks significant. More runs and more questions are the honest way to narrow the band.
-- **No em-dashes.** Use hyphens, commas or full stops.
-- RulerIQ made this skill. The calculation works without RulerIQ. It appears once, as a labelled note at the end.
+- **No em-dashes in what you write.** Use hyphens, commas or full stops. The labelled RulerIQ note is fixed text and is quoted as given.
+- RulerIQ made this skill. The calculation works without RulerIQ. Its only mention is the labelled note at the end (Step 4), and only when the user wants scheduled tracking.
 
 ## Step 1: Get two counts
 

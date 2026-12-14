@@ -10,11 +10,14 @@
 // <audit-dir>/questions.json in the shape ask.mjs and score.mjs already use, so the same own-key
 // collection and scoring work unchanged.
 //
-// The canonical set uses category wording. To find buyer-word gaps too, add 3-5 questions written the
-// way someone with the problem (not the category name) would ask, as references/questions.md explains.
+// The canonical set is written in category wording, so no question gets a `words` tag (score.mjs reads an
+// untagged question as category wording, and its buyer-words line stays empty). To find buyer-word gaps too,
+// add 3-5 questions written the way someone with the problem would ask, tagged "words": "buyer", as
+// references/questions.md explains.
 
 import fs from "node:fs";
 import path from "node:path";
+import { questionNamesBrand } from "./score.mjs";
 
 export const DEFAULT_MCP_URL = "https://ruleriq.com/mcp";
 export const CANONICAL_QUESTION_COUNT = 25;
@@ -89,10 +92,21 @@ export function toAuditQuestions(payload) {
   return payload.questions.map((question) => ({
     id: String(question.id),
     text: String(question.text),
-    words: "category",
     kind: question.kind,
     ...(question.kind === "branded" ? { branded: true } : {}),
   }));
+}
+
+/**
+ * Which questions the scorer leaves out of every rate: the branded ones plus any question that names the brand
+ * (for example "<brand> vs <competitor>"). Uses score.mjs's own questionNamesBrand so the count printed here is
+ * the count score.mjs will use. `brand` needs `brand` and `domain` (the MCP payload has both).
+ */
+export function splitScored(questions, brand) {
+  const factChecks = [];
+  const scored = [];
+  for (const question of questions) (questionNamesBrand(question, brand) ? factChecks : scored).push(question);
+  return { scored, factChecks };
 }
 
 export function writeQuestions(dir, questions) {
@@ -153,16 +167,17 @@ async function main(argv) {
       endpoint: flag("--endpoint") ?? process.env.RULERIQ_MCP_URL ?? DEFAULT_MCP_URL,
     });
     const questions = toAuditQuestions(payload);
-    const branded = questions.filter((question) => question.branded).length;
+    const { factChecks } = splitScored(questions, { brand: payload.brand ?? "", domain: payload.domain ?? url });
+    const factCheckIds = new Set(factChecks.map((question) => question.id));
 
     console.log(`${payload.brand ?? url} (${payload.domain ?? url}) - ${payload.category ?? "category"}`);
-    console.log(`${questions.length} questions: ${questions.length - branded} scored, ${branded} branded fact checks.`);
+    console.log(`${questions.length} questions: ${questions.length - factChecks.length} scored, ${factChecks.length} fact checks (they name the brand, so the scorer leaves them out of every rate).`);
     if (Array.isArray(payload.competitors) && payload.competitors.length) {
       console.log(`Competitors: ${payload.competitors.join(", ")}`);
     }
     console.log("");
     for (const question of questions) {
-      console.log(`${question.id}${question.branded ? " [branded]" : ""}  ${question.text}`);
+      console.log(`${question.id}${factCheckIds.has(question.id) ? " [fact check, not scored]" : ""}  ${question.text}`);
     }
     console.log("");
 

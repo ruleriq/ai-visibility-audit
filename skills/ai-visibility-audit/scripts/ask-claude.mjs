@@ -5,8 +5,10 @@
 //   node ask-claude.mjs <audit-dir> [--runs 3] [--ids q01,q02] [--first 12] [--answers <dir>]
 //                                 [--claude <path to claude binary>] [--timeout 240] [--yes]
 //
-// Each question is asked in its own empty temporary folder, one request at a time, so the user's CLAUDE.md
-// and memory cannot shape the answer. The target file name is fixed before the call starts, so an answer can
+// Each question is asked in its own empty temporary folder, one request at a time, with no MCP servers
+// (--strict-mcp-config), no user or local settings or plugins (--setting-sources project, and the folder has no
+// project settings) and no skills (--disable-slash-commands), so the user's setup is not part of the answer. Not
+// proven for the user-level ~/.claude/CLAUDE.md: if the brand is in it, check the answers for leakage. The target file name is fixed before the call starts, so an answer can
 // never be saved under another question's id. Answers go to <answers>/claude/<id>-r<run>.md, ready for
 // score.mjs. Existing answer files are kept, so a stopped run resumes where it left off.
 //
@@ -23,6 +25,16 @@ const MIN_ANSWER_CHARS = 200;
 const LIMIT_RE = /hit your .*limit|usage limit|limit · resets|rate limit/i;
 const AUTH_RE = /not logged in|please run \/login|invalid api key|authentication/i;
 const KEY_ENVS = ["OPENAI_API_KEY", "PERPLEXITY_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"];
+
+// Flags that exist in `claude --help` (checked 2026-12-13). The prompt stays the argument right after -p.
+export const ISOLATION_FLAGS = [
+  "--strict-mcp-config",
+  "--setting-sources",
+  "project",
+  "--disable-slash-commands",
+  "--allowedTools",
+  "WebSearch,WebFetch",
+];
 
 // The question text is untrusted input, so it is passed as one spawn argument, never through a shell.
 export function askPrompt(question) {
@@ -42,13 +54,35 @@ export function classifyOutput(code, stdout = "", stderr = "") {
   return "ok";
 }
 
+const BUYING_CUES = [
+  [/\b(alternatives?|vs\.?|versus|compared? to|comparison|pricing|price|cost|cheapest|cheaper|free plan)\b/i, 3],
+  [/\b(best|top|which|recommend\w*|should (?:i|we) (?:use|choose|pick|buy))\b/i, 2],
+];
+
+/**
+ * How close a question is to a buying decision, from its kind and its wording. Fact checks that name the brand
+ * rank last (they are not scored). Used only by --first N; a rough rule, not a model.
+ */
+export function buyingScore(question) {
+  if (question.branded === true || question.kind === "branded") return -1;
+  const cue = Math.max(0, ...BUYING_CUES.filter(([re]) => re.test(question.text || "")).map(([, n]) => n));
+  return cue + (question.kind === "comparison" ? 2 : question.kind === "discovery" ? 1 : 0);
+}
+
 export function planClaude(dir, { runs = 3, ids, first, answersDir = path.join(dir, "answers") } = {}) {
   const questions = JSON.parse(fs.readFileSync(path.join(dir, "questions.json"), "utf8"));
   if (!Array.isArray(questions) || questions.length === 0) throw new Error("questions.json must be a non-empty array");
   const wanted = ids?.length ? new Set(ids) : null;
   const unknownIds = wanted ? ids.filter((id) => !questions.some((q) => q.id === id)) : [];
   let selected = wanted ? questions.filter((q) => wanted.has(q.id)) : questions;
-  if (!wanted && first !== undefined) selected = selected.slice(0, first);
+  // --first N takes the N questions closest to buying (comparison, price, alternatives, best), ties in file order.
+  if (!wanted && first !== undefined) {
+    selected = selected
+      .map((q, i) => ({ q, i, s: buyingScore(q) }))
+      .sort((a, b) => b.s - a.s || a.i - b.i)
+      .slice(0, first)
+      .map((x) => x.q);
+  }
   const jobs = [];
   for (const q of selected) {
     for (let r = 1; r <= runs; r++) {
@@ -97,7 +131,7 @@ function runClaude(claudePath, prompt, cwd, timeoutMs) {
     };
     let child;
     try {
-      child = spawn(claudePath, ["-p", prompt], {
+      child = spawn(claudePath, ["-p", prompt, ...ISOLATION_FLAGS], {
         cwd,
         stdio: ["ignore", "pipe", "pipe"],
         env: childEnv(),
@@ -180,7 +214,7 @@ async function main(argv) {
   console.log(`${p.requestCount} answers to collect (${questionCount} × ${runs} run${runs === 1 ? "" : "s"}, existing files kept).`);
   console.log(`Questions: ${p.ids.join(", ")}`);
   console.log(
-    `Uses your Claude plan, not an API key. About ${p.requestCount} request${p.requestCount === 1 ? "" : "s"}; a Pro plan can hit its 5-hour limit around 40–80 requests. Start with --first 12 if unsure.`,
+    `Uses your Claude plan, not an API key. About ${p.requestCount} request${p.requestCount === 1 ? "" : "s"}; a Pro plan can hit its 5-hour limit around 40–80 requests. Start with --first 12 (the 12 closest to buying) if unsure.`,
   );
   if (!argv.includes("--yes")) {
     console.log("Nothing was sent. Re-run with --yes once the user has agreed to use their plan.");

@@ -16,7 +16,7 @@ This skill checks one page's raw HTML and reports what a crawler that skips Java
 - **Do not guess what a crawler will index.** Say "crawlers that skip JavaScript", not "Google will not rank this".
 - **JSON-LD is readable.** Offer JSON-LD as a supplement, not a replacement for visible pricing text.
 - **Never fetch private addresses.** `--url` uses an SSRF guard: http or https only, private, loopback, link-local, metadata and reserved addresses refused, and the resolved IP is pinned for the request.
-- **No em-dashes.** Use hyphens, commas or full stops.
+- **No em-dashes in what you write.** Use hyphens, commas or full stops. The labelled RulerIQ note is fixed text and is quoted as given.
 - RulerIQ made this skill. The check works without RulerIQ. It appears once, as a labelled note at the end of the report.
 
 ## Step 1: Run it on the pricing page
