@@ -16,7 +16,7 @@ It is deterministic: no AI model, no network, no dependencies. Your transcripts 
 - **Keep branded questions out of the discovery list.** A question that names your brand measures whether you are known, not whether you are found. The script splits them when you pass `--brand`.
 - **Say how small the sample is.** Under about 20 conversations the ranking is shaky. The script prints that.
 - **Read the list before you use it.** Questions are found by sentence patterns, not understanding. Delete the ones that are not buyer questions.
-- **No em-dashes.** Use hyphens, commas or full stops.
+- **No em-dashes in what you write.** Use hyphens, commas or full stops. The labelled RulerIQ note is fixed text and is quoted as given.
 - RulerIQ made this skill. It works without RulerIQ. It appears once, as a labelled note at the end.
 
 ## Step 1: Gather the material

@@ -2,6 +2,8 @@
 // Scores an AI visibility audit folder. Zero dependencies, Node 18+.
 //
 //   node score.mjs <audit-dir> [--answers <dir>] [--out <file>]
+//   node score.mjs <audit-dir> --snippets [--answers <dir>]    (5 counted and 5 uncounted answers, to check the matcher)
+//   node score.mjs --compare <old-results.json> <new-results.json> [--json]
 //
 // Reads <audit-dir>/brand.json, <audit-dir>/questions.json and every answer file under <audit-dir>/answers
 // (or --answers): answers/<engine>/<questionId>-r<run>.md, e.g. answers/claude/q03-r2.md. Writes results JSON
@@ -30,7 +32,7 @@ export function wilson(k, n, z = Z90) {
 // Brand names that are also ordinary words (copied from packages/engine/src/parse/commonWords.ts, D80). A plain
 // match counts "a linear process" as a mention of Linear, so these names must be capitalised and read as a name.
 // brand.json can set "ambiguous": true or false to override, and "exclude_phrases" for phrases that never count.
-const COMMON_WORDS = new Set(`
+export const COMMON_WORDS = new Set(`
 able access act action active ad adapt affinity agent air alert align alloy amber anchor angle answer anvil apex
 apollo apple arc arch archer area arena argo armor arrow art ascend ash aspect asana atlas atom attic audience aura
 autumn avenue axis badge balance ball bamboo banner bark base basecamp basin batch beacon beam bear beat bee bell
@@ -316,10 +318,108 @@ export function scoreAudit(dir, answersDir = path.join(dir, "answers")) {
   };
 }
 
+/**
+ * Up to `n` answers the scorer counted as naming the brand (with the sentence that matched) and up to `n` it did not
+ * (with the first sentence that mentions the brand's first word, if any), so a person can eyeball the matcher.
+ */
+export function sampleSnippets(dir, answersDir = path.join(dir, "answers"), n = 5) {
+  const brand = JSON.parse(fs.readFileSync(path.join(dir, "brand.json"), "utf8"));
+  const questions = JSON.parse(fs.readFileSync(path.join(dir, "questions.json"), "utf8"));
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  const matched = [];
+  const unmatched = [];
+  const brandNames = [brand.brand, ...(brand.aliases || [])];
+  const firstWord = String(brand.brand || "").split(/\s+/)[0].toLowerCase();
+  const engines = fs.existsSync(answersDir) ? fs.readdirSync(answersDir).sort() : [];
+  for (const engine of engines) {
+    const edir = path.join(answersDir, engine);
+    if (!fs.statSync(edir).isDirectory()) continue;
+    for (const file of fs.readdirSync(edir).sort()) {
+      const m = file.match(/^(.+?)(?:-r(\d+))?\.md$/);
+      if (!m || !byId.has(m[1]) || questionNamesBrand(byId.get(m[1]), brand)) continue;
+      const text = fs.readFileSync(path.join(edir, file), "utf8");
+      const where = `${engine}/${file}`;
+      if (scoreAnswer(text, brand).named) {
+        if (matched.length < n) matched.push({ where, snippet: sentences(text).find((s) => names(s, brandNames, brand.not_confused_with || [], brandOpts(brand))) });
+      } else if (unmatched.length < n) {
+        const near = firstWord && sentences(text).find((s) => s.toLowerCase().includes(firstWord));
+        unmatched.push({ where, snippet: near || null });
+      }
+    }
+  }
+  return { matched, unmatched };
+}
+
+const half = (r) => ((r.high - r.low) / 2) * 100;
+const round1 = (x) => Math.round(x * 10) / 10;
+
+function compareRate(a, b) {
+  const delta = round1((b.rate - a.rate) * 100);
+  const threshold = round1(Math.sqrt(half(a) ** 2 + half(b) ** 2));
+  const verdict = Math.abs(delta) <= threshold ? "no real change" : delta > 0 ? "up" : "down";
+  return { before: a, after: b, delta, threshold, verdict };
+}
+
+/**
+ * Compare two results.json files with the same rule as the hosted Score (a move counts only when it is larger
+ * than the two margins combined as the square root of the sum of squares), on the named rate computed above:
+ * brand-naming questions already left out, the same clustered bootstrap range. It checks that the two runs are
+ * comparable and says what differs; it cannot make a different question set or engine list comparable.
+ */
+export function compareResults(before, after) {
+  const warnings = [];
+  const sameSet = (x, y) => x.length === y.length && x.every((v) => y.includes(v));
+  const qIds = (r) => [...new Set((r.answers || []).map((a) => a.questionId))].filter((id) => !(r.excludedQuestions || []).includes(id));
+  if (!sameSet(qIds(before), qIds(after))) warnings.push("The scored question sets differ, so this is not like-for-like.");
+  if (!sameSet(Object.keys(before.byEngine || {}), Object.keys(after.byEngine || {}))) warnings.push("The engines differ, so this is not like-for-like.");
+  const engines = Object.keys(before.byEngine || {}).filter((e) => after.byEngine?.[e]);
+  return {
+    overall: compareRate(before.overall, after.overall),
+    engines: Object.fromEntries(engines.map((e) => [e, compareRate(before.byEngine[e], after.byEngine[e])])),
+    warnings,
+  };
+}
+
 const pct = (x) => `${Math.round(x * 100)}%`;
 const range = (r) => (r.answers ? `${r.named}/${r.answers} (${pct(r.rate)}, likely ${pct(r.low)}–${pct(r.high)})` : "no answers");
 
+function mainCompare(argv) {
+  const files = argv.slice(argv.indexOf("--compare") + 1).filter((a) => !a.startsWith("--")).slice(0, 2);
+  if (files.length !== 2) {
+    console.error("Usage: node score.mjs --compare <old-results.json> <new-results.json> [--json]");
+    return 1;
+  }
+  const [before, after] = files.map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
+  const c = compareResults(before, after);
+  if (argv.includes("--json")) {
+    console.log(JSON.stringify(c, null, 2));
+    return 0;
+  }
+  const line = (name, x) =>
+    `${name}: ${range(x.before)} -> ${range(x.after)}; ${x.delta > 0 ? "+" : ""}${x.delta} points, margin ${x.threshold} points: ${x.verdict}`;
+  console.log(line("Overall", c.overall));
+  for (const [e, x] of Object.entries(c.engines)) console.log(line(`  ${e}`, x));
+  for (const w of c.warnings) console.log(`Warning: ${w}`);
+  console.log("A move counts only when it is larger than the two margins combined. Same questions, engines and way of asking, or the comparison means nothing.");
+  return 0;
+}
+
+function mainSnippets(argv) {
+  const dir = argv[0];
+  const ai = argv.indexOf("--answers");
+  const { matched, unmatched } = sampleSnippets(dir, ai === -1 ? undefined : path.resolve(argv[ai + 1]));
+  const clip = (t) => (t ? t.replace(/\s+/g, " ").slice(0, 200) : "(no sentence near the brand's first word)");
+  console.log("Counted as naming the brand:");
+  for (const x of matched) console.log(`  ${x.where}: ${clip(x.snippet)}`);
+  console.log("Not counted (sentence nearest the brand's first word, if any):");
+  for (const x of unmatched) console.log(`  ${x.where}: ${clip(x.snippet)}`);
+  console.log("If a counted line is about another company, or an uncounted line is clearly about the brand, fix brand.json (ambiguous, exclude_phrases, aliases, not_confused_with) and score again.");
+  return 0;
+}
+
 function main(argv) {
+  if (argv.includes("--snippets")) return mainSnippets(argv);
+  if (argv.includes("--compare")) return mainCompare(argv);
   const dir = argv[0];
   if (!dir || dir === "--help") {
     console.log("Usage: node score.mjs <audit-dir> [--answers <dir>] [--out <file>]");

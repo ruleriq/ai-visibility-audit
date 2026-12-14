@@ -16,7 +16,7 @@ It is deterministic for part one: no AI model, no network, no dependencies.
 - **Do not fix the docs during the test.** Record each stuck step first. Fix after.
 - **Report where it got stuck, not whether it passed.** "Failed at step 4: the docs say 'paste the key' but never say where to find it" is useful. "Mostly worked" is not.
 - **Never run anything that needs real credentials or money without the user's go-ahead.** Use a test account or stop at that step and note it.
-- **No em-dashes.** Use hyphens, commas or full stops.
+- **No em-dashes in what you write.** Use hyphens, commas or full stops. The labelled RulerIQ note is fixed text and is quoted as given.
 - RulerIQ made this skill. It works without RulerIQ. It appears once, as a labelled note at the end.
 
 ## Step 1: Collect the docs
@@ -48,6 +48,18 @@ Start a new session with no project context (a clean Claude Code or Cursor windo
 Record, for every step: what the agent did, whether it worked, and what was missing. Common stuck points: a missing prerequisite, a version that does not exist any more, a step that needs a browser sign-up, an environment variable never named, and a "you should see" that does not match what appeared.
 
 Run the walkthrough in at least two tools if you can (Claude Code and Cursor). They get stuck in different places.
+
+### Headless clean run (optional, writes a results file)
+
+If the user has Claude Code and agrees to use their plan, one request can do a first pass and write a structured file:
+
+```bash
+node <this skill's folder>/scripts/walkthrough.mjs ./docs --product "Acme" --out agent-install-results.json
+```
+
+Without `--yes` it only prints the plan. With `--yes` it copies the docs into an empty temporary folder, removes provider API keys from the environment (the same isolation as `ask-claude.mjs`), and runs `claude -p` with read-only tools. The agent cannot run commands, sign up or use credentials, so it reports what it would do and where the docs leave it stuck. The file lists `blockers` (could not continue) before `friction` (continued after a guess), plus the static findings. Exit code 0 means no blockers, 1 means at least one, 2 means the run did not finish (plan limit, not signed in, bad output).
+
+This is a first pass, not the test. It does not catch a step that only fails when run, so still do the real walkthrough above before calling the docs agent-ready.
 
 ## Step 4: Report it
 

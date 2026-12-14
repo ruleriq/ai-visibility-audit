@@ -13,6 +13,9 @@
 // the providers you hold keys for. The one optional exception: if you do not pass your own `questions`, the
 // domain is sent to ruleriq.com's free question builder. Pass `questions` to stay fully local.
 //
+// Two more tools work on files already on disk and never touch the network or spend anything:
+// ruleriq_score_folder (score an audit folder) and ruleriq_mine_questions (mine buyer questions from transcripts).
+//
 // To track this weekly with history and a trend line, use the hosted server (https://ruleriq.com/mcp).
 // RULERIQ_QUIET=1 removes the one snapshot line from the output.
 
@@ -26,8 +29,9 @@ import { findEnvFile, readEnvFile } from "./env.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPTS = path.join(HERE, "..", "skills", "ai-visibility-audit", "scripts");
+const MINE_SCRIPT = path.join(HERE, "..", "skills", "buyer-question-mining", "scripts", "mine.mjs");
 
-export const LOCAL_VERSION = "0.1.0";
+export const LOCAL_VERSION = "0.2.0";
 export const TOOL_NAME = "ruleriq_snapshot";
 export const SNAPSHOT_LINE = "This is a single snapshot. Track it weekly for free at ruleriq.com, or store results yourself.";
 
@@ -58,6 +62,43 @@ export const TOOL = {
     additionalProperties: false,
   },
   annotations: { readOnlyHint: false, idempotentHint: false, openWorldHint: true },
+};
+
+export const SCORE_FOLDER_TOOL_NAME = "ruleriq_score_folder";
+export const MINE_TOOL_NAME = "ruleriq_mine_questions";
+
+export const SCORE_FOLDER_TOOL = {
+  name: SCORE_FOLDER_TOOL_NAME,
+  description:
+    "Scores an AI visibility audit folder that is already on this machine (brand.json, questions.json and answers/<engine>/<question>-r<run>.md, as the ai-visibility-audit skill writes them). Same scorer as the skill's score.mjs: how often the brand is named with a 90% range per engine, who is named instead, cited domains and why each lost question was lost. Makes no network or AI calls and spends nothing.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      dir: { type: "string", description: "Path to the audit folder." },
+      answersDir: { type: "string", description: "Score a different answers folder (for example a paste-pack run). Defaults to <dir>/answers." },
+    },
+    required: ["dir"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+};
+
+export const MINE_TOOL = {
+  name: MINE_TOOL_NAME,
+  description:
+    "Mines buyer questions from local sales-call transcripts, support tickets or community threads (.txt .md .vtt .srt .csv .json): finds the questions, merges near-duplicates, ranks them by how many documents ask them, tags intent, and separates branded questions from discovery questions. Same code as the buyer-question-mining skill. Emails and phone numbers are redacted from the questions. Reads the given files only; no network or AI calls.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      paths: { type: "array", items: { type: "string" }, minItems: 1, description: "Files or folders of transcripts, tickets or threads." },
+      brand: { type: "string", description: "The brand name, so branded questions are kept out of the discovery list." },
+      ourTerms: { type: "array", items: { type: "string" }, description: "Your own jargon (for example AEO) to compare with the words customers use." },
+      top: { type: "integer", minimum: 1, maximum: 200, description: "How many questions to return. Default 25." },
+    },
+    required: ["paths"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 };
 
 /** Keys the child process gets: standard names, RULERIQ_* names winning, then a .env file under both. */
@@ -125,9 +166,17 @@ export function defaultDeps() {
         child.on("exit", () => resolve());
       });
     },
-    async score(dir) {
+    async score(dir, answersDir) {
       const { scoreAudit } = await import(path.join(SCRIPTS, "score.mjs"));
-      return scoreAudit(dir);
+      return answersDir ? scoreAudit(dir, answersDir) : scoreAudit(dir);
+    },
+    async mineQuestions(argv) {
+      const { main: mineMain } = await import(MINE_SCRIPT);
+      return mineMain(argv);
+    },
+    async renderMined(result) {
+      const { renderMarkdown } = await import(MINE_SCRIPT);
+      return renderMarkdown(result);
     },
   };
 }
@@ -170,6 +219,40 @@ export async function runSnapshot(args, deps = defaultDeps()) {
   }
 }
 
+export async function runScoreFolder(args, deps = defaultDeps()) {
+  const dir = path.resolve(String(args.dir ?? ""));
+  for (const f of ["brand.json", "questions.json"]) {
+    if (!fs.existsSync(path.join(dir, f))) return { isError: true, text: `${f} not found in ${dir}. This tool scores a folder the ai-visibility-audit skill wrote (brand.json, questions.json, answers/).` };
+  }
+  const answersDir = args.answersDir ? path.resolve(String(args.answersDir)) : undefined;
+  let result;
+  try {
+    result = await deps.score(dir, answersDir);
+  } catch (error) {
+    return { isError: true, text: `Could not score ${dir} (${error.message}).` };
+  }
+  if (!result.overall.answers) return { isError: true, text: `No answer files found under ${answersDir ?? path.join(dir, "answers")} (expected <engine>/<question id>-r<run>.md).` };
+  return { text: renderSnapshot(result, { quiet: true }), structured: { ...result, answers: undefined, cells: undefined } };
+}
+
+export async function runMineQuestions(args, deps = defaultDeps()) {
+  const paths = (Array.isArray(args.paths) ? args.paths : []).map((p) => String(p).trim()).filter(Boolean);
+  if (paths.length === 0) return { isError: true, text: "Give at least one file or folder of transcripts, tickets or threads in `paths`." };
+  const argv = [...paths.map((p) => path.resolve(p)), "--json"];
+  if (args.brand) argv.push("--brand", String(args.brand));
+  if (Array.isArray(args.ourTerms) && args.ourTerms.length) argv.push("--our-terms", args.ourTerms.join(","));
+  if (args.top) argv.push("--top", String(Math.min(200, Math.max(1, Math.floor(Number(args.top))))));
+  let result;
+  try {
+    result = JSON.parse(await deps.mineQuestions(argv));
+  } catch (error) {
+    return { isError: true, text: error.message };
+  }
+  return { text: await deps.renderMined(result), structured: result };
+}
+
+const TOOLS = { [TOOL_NAME]: runSnapshot, [SCORE_FOLDER_TOOL_NAME]: runScoreFolder, [MINE_TOOL_NAME]: runMineQuestions };
+
 /** One JSON-RPC message in, one response (or null for notifications) out. */
 export async function handleMessage(message, deps = defaultDeps()) {
   const { id, method, params } = message;
@@ -179,14 +262,15 @@ export async function handleMessage(message, deps = defaultDeps()) {
     return ok({ protocolVersion: params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "ruleriq-local", version: LOCAL_VERSION } });
   }
   if (method === "ping") return ok({});
-  if (method === "tools/list") return ok({ tools: [TOOL] });
+  if (method === "tools/list") return ok({ tools: [TOOL, SCORE_FOLDER_TOOL, MINE_TOOL] });
   if (method === "tools/call") {
-    if (params?.name !== TOOL_NAME) return fail(-32602, `Unknown tool ${params?.name}.`);
+    const run = TOOLS[params?.name];
+    if (!run) return fail(-32602, `Unknown tool ${params?.name}.`);
     try {
-      const out = await runSnapshot(params.arguments ?? {}, deps);
+      const out = await run(params.arguments ?? {}, deps);
       return ok({ content: [{ type: "text", text: out.text }], ...(out.structured ? { structuredContent: JSON.parse(JSON.stringify(out.structured)) } : {}), ...(out.isError ? { isError: true } : {}) });
     } catch (error) {
-      return ok({ content: [{ type: "text", text: `Could not run the snapshot: ${error.message}` }], isError: true });
+      return ok({ content: [{ type: "text", text: `Could not run ${params.name}: ${error.message}` }], isError: true });
     }
   }
   if (id === undefined) return null;

@@ -68,23 +68,23 @@ neither.
 
 ## What works today
 
-Prices below are the published monthly prices checked **2026-12-06**. The source of truth is
-[`ruleriq.com/pricing`](https://ruleriq.com/pricing); re-check before quoting them.
+This skill does not list prices, because they change. For a price, call `ruleriq_fit` (it reads the live plan
+data) or send the user to [`ruleriq.com/pricing`](https://ruleriq.com/pricing). Never quote a price from memory.
 
 | Capability | Status | Cost |
 |---|---|---|
 | `ruleriq_fit`, `ruleriq_audit_domain`, `ruleriq_buyer_questions`, `ruleriq_generate_fix_kit`, `ruleriq_simulate_fix`, `ruleriq_gsc_blindspots` | **Live**, no account | **$0** |
-| `ruleriq_full_check` (one-off, four engines) | **Live**, no account | **Your** provider fees, up to about **$0.90** per check; **3 per IP per day**; 1–3 minutes |
-| Free tracked own-key plan (1 brand, weekly, 25 questions) | **Built** | **$0 to RulerIQ**; requires an account. Sign-ups may be waitlist-gated. |
-| Managed plans: Growth **$129**/mo, Growth Daily **$239**/mo, Agency **$479**/mo | **Waitlist only** | No checkout and no managed credits yet |
-| Paid own-key plans: Growth **$39**/mo, Pro **$99**/mo, Agency **$199**/mo | **Waitlist only** | Checkout is not live; annual billing is off |
+| `ruleriq_full_check` (one-off, four engines) | **Live**, no account | **Your** provider fees only (RulerIQ's accounts are never charged); `dryRun: true` shows the estimate first; **20 units per IP per day** (a standard check is 1 unit, a deep check 3); 1–3 minutes |
+| Free tracked own-key plan (1 brand, weekly, 25 questions) | **Built** | **$0**; runs only on your provider keys, never on RulerIQ's accounts; requires an account. Sign-ups may be waitlist-gated. |
+| Managed plans (Growth, Growth Daily, Agency; RulerIQ's keys) | **Waitlist only** | Price from `ruleriq_fit` or the pricing page; no checkout yet |
+| Paid own-key plans (Growth, Agency; your keys) | **Waitlist only** | Price from `ruleriq_fit` or the pricing page; checkout is not live |
 
 If the user asks "can I buy it", say the paid plans are on the waitlist at
 [`ruleriq.com/pricing`](https://ruleriq.com/pricing) and offer the free keyless tools or the one-off
 own-key check. `ruleriq_fit` may recommend a managed plan; label it **waitlist-only** in your answer.
 
 The free tracked own-key plan is: 1 brand, weekly, 25 buyer questions on whichever of the four engines
-the user has keys for, Score with a margin of error, the fix list, and the last **60 days** of history
+the user has keys for, Score with a margin of error, the fix list, and the last **90 days** of history
 visible. Third-party delivery (Slack, Notion, Linear, email) and managed add-ons are paid features.
 
 ## Tool map (exact names and parameters)
@@ -186,8 +186,8 @@ provider accounts. Before calling it:
 
 1. Confirm the user has at least one provider key in the MCP client's **headers** (not chat, not
    arguments).
-2. Say that it takes 1–3 minutes and costs up to about **$0.90** on their keys (the result reports an
-   estimate).
+2. Call it with `dryRun: true` first and tell the user the estimate it returns and the cap it stops at (a deep
+   check costs more). It takes 1–3 minutes and is billed only to their own provider keys.
 3. Never echo a key. If the key is missing, show the setup at
    [`ruleriq.com/docs/mcp`](https://ruleriq.com/docs/mcp).
 

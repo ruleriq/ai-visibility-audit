@@ -19,7 +19,7 @@ const PREREQ = /\b(prerequisites?|requirements?|before you begin|you(?:'ll| will
 const KEY_USE = /\b(api[ _-]?key|access token|secret key|client secret|bearer token)\b/i;
 const KEY_WHERE = /\b(get (your|an?) (api )?key|create (an?|your) (api )?key|dashboard|settings\s*(>|→|->)|generate (an?|your) (api )?(key|token))\b/i;
 
-function listFiles(target, out = []) {
+export function listFiles(target, out = []) {
   const stat = fs.statSync(target);
   if (stat.isDirectory()) {
     for (const name of fs.readdirSync(target).sort()) {

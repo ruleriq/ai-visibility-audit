@@ -158,3 +158,24 @@ test("an unknown id fails before any request is made", () => {
   assert.match(r.stderr, /Unknown question ids: q99/);
   assert.equal(fs.existsSync(path.join(dir, "answers")), false);
 });
+
+test("--first takes the questions closest to buying, not file order", () => {
+  const dir = freshAudit();
+  fs.writeFileSync(
+    path.join(dir, "questions.json"),
+    JSON.stringify([
+      { id: "a", text: "What is a webhook?", kind: "discovery" },
+      { id: "b", text: "How much does Lumen Auth cost?", kind: "branded", branded: true },
+      { id: "c", text: "What are the best alternatives to Keystone?", kind: "comparison" },
+      { id: "d", text: "Which auth API is cheapest?", kind: "discovery" },
+    ]),
+  );
+  const p = planClaude(dir, { runs: 1, first: 2 });
+  assert.deepEqual(p.ids, ["c", "d"]);
+});
+
+test("the child gets isolation flags after the prompt", async () => {
+  const { ISOLATION_FLAGS } = await import("../ask-claude.mjs");
+  assert.ok(ISOLATION_FLAGS.includes("--strict-mcp-config"));
+  assert.ok(ISOLATION_FLAGS.includes("--setting-sources"));
+});

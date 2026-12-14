@@ -1,0 +1,10 @@
+{
+  "_note": "Shared test vectors for the mining code, used by the plugin script test and the local MCP tool test.",
+  "docs": [
+    { "name": "call1.txt", "text": "Sam: What is the best AEO tool for a small agency?\nWe have a budget under $200 per month." },
+    { "name": "call2.txt", "text": "Which is the best AEO tool for a small agency? Also, how much does Acme cost?" },
+    { "name": "ticket3.md", "text": "Looking for an alternative to Acme that works with HubSpot.\nCan you email me at sam@example.com?" }
+  ],
+  "options": { "brand": "Acme", "ourTerms": ["AEO", "GEO"] },
+  "expect": { "documents": 3, "topQuestionPattern": "best AEO tool", "topQuestionDocuments": 2, "brandedPattern": "Acme" }
+}

@@ -4,8 +4,11 @@
 //   node diff.mjs --before-hits 8/25 --after-hits 11/25 [--json]
 //   node diff.mjs --before before.json --after after.csv [--json]
 //
-// Uses the same 90% Wilson interval and combined-margin rule as RulerIQ's Score: a move counts only
-// when it is larger than the combined margin of the two samples. No AI model, no network.
+// Counts only: it treats every answer as an independent observation (90% Wilson interval) and applies the
+// combined-margin rule RulerIQ's Score uses (a move counts only when it is larger than the two margins combined).
+// That makes its range narrower than the audit skill's, which resamples question x engine cells because the runs of
+// one question are closely related. For two audit folders use `score.mjs --compare old/results.json new/results.json`
+// in the ai-visibility-audit skill. No AI model, no network.
 
 import fs from "node:fs";
 
@@ -161,7 +164,10 @@ export function parseRunData(input, sourceName = "input") {
 
   if (Array.isArray(data)) return data.map(normalizeRow);
   if (data && Array.isArray(data.answers)) {
-    return data.answers.map((answer) => normalizeRow({ runs: 1, ...answer }));
+    // A results.json from the audit skill lists questions that name the brand under excludedQuestions. The
+    // audit scorer leaves them out of every rate, so leave them out here too.
+    const excluded = new Set(Array.isArray(data.excludedQuestions) ? data.excludedQuestions.map(String) : []);
+    return data.answers.filter((answer) => !excluded.has(String(answer.questionId))).map((answer) => normalizeRow({ runs: 1, ...answer }));
   }
   if (data && Array.isArray(data.cells)) return data.cells.map(normalizeRow);
   if (data && Array.isArray(data.results)) return data.results.map(normalizeRow);
