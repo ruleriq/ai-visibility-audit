@@ -6,7 +6,7 @@
     {
       "name": "ruleriq",
       "source": "./",
-      "description": "Thirteen free, MIT-licensed Claude Code skills for AI visibility (AEO / GEO): a multi-run ChatGPT, Perplexity, Gemini and Claude audit with margins of error, addressable search demand sizing, a raw-HTML vs JS-hidden pricing check, a run-to-run noise calculator, buyer-question mining, an agent install test, a readability audit, a guide to the hosted RulerIQ MCP, a citation gap finder, fix-and-verify, content briefs, changelog-to-FAQ and a coding-agent recommendation check. Bundled scripts use only Node built-ins; the plugin also registers a local MCP bridge that sends provider keys from your .env to ruleriq.com only on ruleriq_full_check calls.",
+      "description": "Thirteen free, MIT-licensed Claude Code skills for AI visibility (AEO / GEO): a multi-run ChatGPT, Perplexity, Gemini and Claude audit with margins of error, addressable search demand sizing, a raw-HTML vs JS-hidden pricing check, a run-to-run noise calculator, buyer-question mining, an agent install test, a readability audit, a guide to the hosted RulerIQ MCP, a citation gap finder, fix-and-verify, content briefs, changelog-to-FAQ and a coding-agent recommendation check. Bundled scripts use only Node built-ins; the plugin also registers a local MCP bridge that sends provider keys from your .env to ruleriq.com only on ruleriq_full_check calls. No RulerIQ account or sign-in needed: only tracking a brand on ruleriq.com asks you to sign in.",
       "license": "MIT",
       "homepage": "https://github.com/ruleriq/ai-visibility-audit"
     }

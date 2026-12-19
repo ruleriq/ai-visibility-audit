@@ -4,6 +4,8 @@ Thirteen free, MIT-licensed skills for AI search visibility (AEO / GEO), for Cla
 
 **Installing the plugin also registers a local MCP bridge** (`mcp/ruleriq-proxy.mjs`, wired in `.mcp.json`). If your project has a `.env` with provider keys, the bridge sends those keys to ruleriq.com as request headers, and only on `ruleriq_full_check` calls. Every other tool call goes without keys. Details are under "Your API keys".
 
+**No RulerIQ account or sign-in needed.** The skills and the bridge's free tools work without one; only tracking a brand on ruleriq.com asks you to sign in.
+
 MIT licensed. Made by [RulerIQ](https://ruleriq.com/?utm_source=github&utm_medium=skill&utm_content=readme).
 
 ## Quick start: the self-hosted MCP
